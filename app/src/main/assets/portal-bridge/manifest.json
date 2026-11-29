@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "All-in-One portal bridge",
+  "version": "1.0",
+  "description": "Reads rendered portal tables locally.",
+  "content_scripts": [
+    {
+      "matches": ["*://students.amrita.edu/*"],
+      "js": ["portal-bridge.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": ["*://students.amrita.edu/*"]
+}

@@ -1,0 +1,497 @@
+package edu.amrita.allinone.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import edu.amrita.allinone.data.AllInOnePrefs
+import edu.amrita.allinone.engine.AmritaPortalEngine
+import edu.amrita.allinone.engine.PortalAuthRequiredException
+import edu.amrita.allinone.model.AcademicTermOption
+import edu.amrita.allinone.model.AttendanceStatus
+import edu.amrita.allinone.model.AttendanceSubject
+import edu.amrita.allinone.model.CourseMarksGroup
+import edu.amrita.allinone.model.MarksTier
+import edu.amrita.allinone.model.RawMarkRow
+import edu.amrita.allinone.model.buildCourseMarksGroups
+import edu.amrita.allinone.ui.theme.AppThemeStyle
+import edu.amrita.feedbackautomater.data.PrefsManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class SyncTarget { ATTENDANCE, MARKS, BOTH }
+
+data class PortalUiState(
+    val isSyncing: Boolean = false,
+    val syncStatus: String = "",
+    val errorMessage: String? = null,
+    val showLoginDialog: Boolean = false,
+    val pendingSyncAfterLogin: SyncTarget? = null,
+    val selectedTabIndex: Int = 0,
+    val themeStyle: AppThemeStyle = AppThemeStyle.AMRITA_CRIMSON,
+    // Attendance
+    val attendanceSubjects: List<AttendanceSubject> = emptyList(),
+    val attendanceByTerm: Map<String, List<AttendanceSubject>> = emptyMap(),
+    val attendanceTerms: List<AcademicTermOption> = emptyList(),
+    val selectedAttendanceTermId: String = "",
+    val minAttendancePercent: Int = 75,
+    val includeMedical: Boolean = false,
+    val attendanceStatusFilter: AttendanceStatus? = null,
+    val attendanceSearch: String = "",
+    val lastAttendanceSyncMs: Long = 0L,
+    // Marks
+    val rawMarkRows: List<RawMarkRow> = emptyList(),
+    val marksByTerm: Map<String, List<RawMarkRow>> = emptyMap(),
+    val courseMarksGroups: List<CourseMarksGroup> = emptyList(),
+    val marksTerms: List<AcademicTermOption> = emptyList(),
+    val selectedMarksTermId: String = "default",
+    val marksTierFilter: MarksTier? = null,
+    val marksSearch: String = "",
+    val expandedCourseCodes: Set<String> = emptySet(),
+    val lastMarksSyncMs: Long = 0L,
+    // Optional auto-login credentials (in-memory only for password)
+    val savedEmailHint: String = ""
+)
+
+class PortalViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = AllInOnePrefs(application.applicationContext)
+    private val feedbackPrefs = PrefsManager(application.applicationContext)
+    private val engine = AmritaPortalEngine(application.applicationContext)
+
+    private val _uiState = MutableStateFlow(loadInitialState())
+    val uiState: StateFlow<PortalUiState> = _uiState.asStateFlow()
+
+    private fun loadInitialState(): PortalUiState {
+        val (fallbackAtt, attTerms) = prefs.loadAttendanceCache()
+        val attByTerm = prefs.loadAttendanceByTerm().toMutableMap()
+        val savedAttTerm = prefs.lastAttendanceTermId
+        if (savedAttTerm.isNotBlank() && !attByTerm.containsKey(savedAttTerm) && fallbackAtt.isNotEmpty()) {
+            attByTerm[savedAttTerm] = fallbackAtt
+        }
+        val activeAttTerm = savedAttTerm.ifBlank {
+            attTerms.firstOrNull { it.selected }?.id ?: attTerms.firstOrNull()?.id ?: ""
+        }
+        val activeAttSubjects = attByTerm[activeAttTerm] ?: fallbackAtt
+
+        val (fallbackMarks, markTerms) = prefs.loadMarksCache()
+        val marksByTerm = prefs.loadMarksByTerm().toMutableMap()
+        val savedMarksTerm = prefs.lastMarksTermId
+        if (savedMarksTerm.isNotBlank() && !marksByTerm.containsKey(savedMarksTerm) && fallbackMarks.isNotEmpty()) {
+            marksByTerm[savedMarksTerm] = fallbackMarks
+        }
+        val activeMarksTerm = savedMarksTerm.ifBlank {
+            markTerms.firstOrNull { it.selected }?.id ?: markTerms.firstOrNull()?.id ?: "default"
+        }
+        val activeMarkRows = marksByTerm[activeMarksTerm] ?: fallbackMarks
+        val groups = buildCourseMarksGroups(activeMarkRows, activeMarksTerm) { key -> prefs.getCustomMaxMark(key) }
+
+        val savedAttFilter = prefs.lastAttendanceFilter.let { name ->
+            AttendanceStatus.entries.firstOrNull { it.name == name }
+        }
+        val savedMarksFilter = prefs.lastMarksTierFilter.let { name ->
+            MarksTier.entries.firstOrNull { it.name == name }
+        }
+
+        return PortalUiState(
+            selectedTabIndex = prefs.lastSelectedTab,
+            themeStyle = AppThemeStyle.fromKey(prefs.appThemeKey),
+            attendanceSubjects = activeAttSubjects,
+            attendanceByTerm = attByTerm,
+            attendanceTerms = attTerms,
+            selectedAttendanceTermId = activeAttTerm,
+            minAttendancePercent = prefs.minAttendancePercent,
+            includeMedical = prefs.includeMedicalLeave,
+            attendanceStatusFilter = savedAttFilter,
+            lastAttendanceSyncMs = prefs.lastAttendanceSyncMs,
+            rawMarkRows = activeMarkRows,
+            marksByTerm = marksByTerm,
+            courseMarksGroups = groups,
+            marksTerms = markTerms,
+            selectedMarksTermId = activeMarksTerm,
+            marksTierFilter = savedMarksFilter,
+            expandedCourseCodes = prefs.expandedCourseCodes,
+            lastMarksSyncMs = prefs.lastMarksSyncMs,
+            savedEmailHint = feedbackPrefs.lastEmailOrRoll
+        )
+    }
+
+    // ---- Navigation / Global UI State ----
+
+    fun setSelectedTab(index: Int) {
+        val clamped = index.coerceIn(0, 2)
+        prefs.lastSelectedTab = clamped
+        _uiState.update { it.copy(selectedTabIndex = clamped) }
+    }
+
+    fun setThemeStyle(style: AppThemeStyle) {
+        prefs.appThemeKey = style.storageKey
+        _uiState.update { it.copy(themeStyle = style) }
+    }
+
+    // ---- Attendance controls ----
+
+    fun setMinAttendancePercent(percent: Int) {
+        val clamped = percent.coerceIn(50, 99)
+        prefs.minAttendancePercent = clamped
+        _uiState.update { it.copy(minAttendancePercent = clamped) }
+    }
+
+    fun setIncludeMedical(include: Boolean) {
+        prefs.includeMedicalLeave = include
+        _uiState.update { it.copy(includeMedical = include) }
+    }
+
+    fun setAttendanceStatusFilter(status: AttendanceStatus?) {
+        prefs.lastAttendanceFilter = status?.name.orEmpty()
+        _uiState.update { it.copy(attendanceStatusFilter = status) }
+    }
+
+    fun setAttendanceSearch(query: String) {
+        _uiState.update { it.copy(attendanceSearch = query) }
+    }
+
+    /** Instant 0ms local semester switch using cached all-semester data; falls back to web sync only if uncached. */
+    fun selectAttendanceTerm(termId: String) {
+        val state = _uiState.value
+        prefs.lastAttendanceTermId = termId
+        val cached = state.attendanceByTerm[termId]
+        if (cached != null) {
+            _uiState.update {
+                it.copy(
+                    selectedAttendanceTermId = termId,
+                    attendanceSubjects = cached,
+                    errorMessage = if (cached.isEmpty()) "No attendance records found for this term." else null
+                )
+            }
+        } else {
+            refreshAttendance(termId = termId)
+        }
+    }
+
+    // ---- Marks controls ----
+
+    fun setMarksTierFilter(tier: MarksTier?) {
+        prefs.lastMarksTierFilter = tier?.name.orEmpty()
+        _uiState.update { it.copy(marksTierFilter = tier) }
+    }
+
+    fun setMarksSearch(query: String) {
+        _uiState.update { it.copy(marksSearch = query) }
+    }
+
+    /** Instant 0ms local semester switch for marks using cached all-semester data; falls back to web sync if uncached. */
+    fun selectMarksTerm(termId: String) {
+        val state = _uiState.value
+        prefs.lastMarksTermId = termId
+        val cached = state.marksByTerm[termId]
+        if (cached != null) {
+            val groups = buildCourseMarksGroups(cached, termId) { key -> prefs.getCustomMaxMark(key) }
+            _uiState.update {
+                it.copy(
+                    selectedMarksTermId = termId,
+                    rawMarkRows = cached,
+                    courseMarksGroups = groups,
+                    errorMessage = if (cached.isEmpty()) "No marks found for this term." else null
+                )
+            }
+        } else {
+            refreshMarks(termId = termId)
+        }
+    }
+
+    fun toggleCourseExpanded(courseCode: String) {
+        _uiState.update { state ->
+            val next = if (courseCode in state.expandedCourseCodes) {
+                state.expandedCourseCodes - courseCode
+            } else {
+                state.expandedCourseCodes + courseCode
+            }
+            prefs.expandedCourseCodes = next
+            state.copy(expandedCourseCodes = next)
+        }
+    }
+
+    fun updateAssessmentTargetMax(storageKey: String, newMax: Double) {
+        if (!newMax.isFinite() || newMax <= 0.0) return
+        prefs.setCustomMaxMark(storageKey, newMax)
+        rebuildMarksGroups()
+    }
+
+    fun resetCourseMaxMarks(courseCode: String) {
+        val group = _uiState.value.courseMarksGroups.firstOrNull { it.courseCode == courseCode } ?: return
+        group.assessments.forEach { prefs.removeCustomMaxMark(it.storageKey) }
+        rebuildMarksGroups()
+    }
+
+    fun resetAllMaxMarks() {
+        prefs.clearAllCustomMaxMarks()
+        rebuildMarksGroups()
+    }
+
+    private fun rebuildMarksGroups() {
+        _uiState.update { state ->
+            val rebuilt = buildCourseMarksGroups(
+                rows = state.rawMarkRows,
+                academicTerm = state.selectedMarksTermId
+            ) { key -> prefs.getCustomMaxMark(key) }
+            state.copy(courseMarksGroups = rebuilt)
+        }
+    }
+
+    // ---- Auth & Sync ----
+
+    fun dismissError() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    fun openInteractiveLogin(afterLogin: SyncTarget? = SyncTarget.BOTH) {
+        _uiState.update {
+            it.copy(
+                showLoginDialog = true,
+                pendingSyncAfterLogin = afterLogin,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun closeInteractiveLogin() {
+        _uiState.update { it.copy(showLoginDialog = false) }
+    }
+
+    fun onInteractiveLoginSuccess() {
+        val next = _uiState.value.pendingSyncAfterLogin
+        _uiState.update { it.copy(showLoginDialog = false, pendingSyncAfterLogin = null) }
+        when (next) {
+            SyncTarget.ATTENDANCE -> refreshAttendance()
+            SyncTarget.MARKS -> refreshMarks()
+            SyncTarget.BOTH -> refreshBoth()
+            null -> Unit
+        }
+    }
+
+    fun refreshAttendance(termId: String? = null, email: String? = null, password: String? = null) {
+        if (_uiState.value.isSyncing) return
+        val targetTerm = termId ?: _uiState.value.selectedAttendanceTermId.ifBlank { null }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncing = true, syncStatus = "Syncing all semesters...", errorMessage = null) }
+            try {
+                val result = engine.fetchAttendance(
+                    termId = targetTerm,
+                    email = email,
+                    password = password,
+                    onStatus = { msg -> _uiState.update { it.copy(syncStatus = msg) } }
+                )
+                val now = System.currentTimeMillis()
+                val mergedByTerm = _uiState.value.attendanceByTerm.toMutableMap().apply {
+                    putAll(result.byTerm)
+                    if (result.activeTermId.isNotBlank()) put(result.activeTermId, result.subjects)
+                }
+                val activeId = targetTerm?.takeIf { mergedByTerm.containsKey(it) } ?: result.activeTermId
+                val activeSubjects = mergedByTerm[activeId] ?: result.subjects
+
+                withContext(Dispatchers.IO) {
+                    prefs.saveAttendanceCache(activeSubjects, result.terms, mergedByTerm)
+                    prefs.lastAttendanceSyncMs = now
+                    prefs.lastAttendanceTermId = activeId
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        attendanceSubjects = activeSubjects,
+                        attendanceByTerm = mergedByTerm,
+                        attendanceTerms = result.terms,
+                        selectedAttendanceTermId = activeId,
+                        lastAttendanceSyncMs = now,
+                        errorMessage = if (activeSubjects.isEmpty()) "No attendance records found for this term." else null
+                    )
+                }
+            } catch (_: PortalAuthRequiredException) {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        showLoginDialog = true,
+                        pendingSyncAfterLogin = SyncTarget.ATTENDANCE
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        errorMessage = e.message ?: "Failed to fetch attendance."
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshMarks(termId: String? = null, email: String? = null, password: String? = null) {
+        if (_uiState.value.isSyncing) return
+        val targetTerm = termId ?: _uiState.value.selectedMarksTermId.takeIf { it != "default" }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncing = true, syncStatus = "Syncing all marks...", errorMessage = null) }
+            try {
+                val result = engine.fetchMarks(
+                    termId = targetTerm,
+                    email = email,
+                    password = password,
+                    onStatus = { msg -> _uiState.update { it.copy(syncStatus = msg) } }
+                )
+                val now = System.currentTimeMillis()
+                val mergedByTerm = _uiState.value.marksByTerm.toMutableMap().apply {
+                    putAll(result.byTerm)
+                    if (result.activeTermId.isNotBlank()) put(result.activeTermId, result.rows)
+                }
+                val activeId = targetTerm?.takeIf { mergedByTerm.containsKey(it) } ?: result.activeTermId
+                val activeRows = mergedByTerm[activeId] ?: result.rows
+
+                withContext(Dispatchers.IO) {
+                    prefs.saveMarksCache(activeRows, result.terms, mergedByTerm)
+                    prefs.lastMarksSyncMs = now
+                    prefs.lastMarksTermId = activeId
+                }
+
+                val groups = buildCourseMarksGroups(activeRows, activeId) { key ->
+                    prefs.getCustomMaxMark(key)
+                }
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        rawMarkRows = activeRows,
+                        marksByTerm = mergedByTerm,
+                        courseMarksGroups = groups,
+                        marksTerms = result.terms,
+                        selectedMarksTermId = activeId,
+                        lastMarksSyncMs = now,
+                        errorMessage = if (activeRows.isEmpty()) "No marks found for this term." else null
+                    )
+                }
+            } catch (_: PortalAuthRequiredException) {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        showLoginDialog = true,
+                        pendingSyncAfterLogin = SyncTarget.MARKS
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        errorMessage = e.message ?: "Failed to fetch marks."
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshBoth(email: String? = null, password: String? = null) {
+        if (_uiState.value.isSyncing) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncing = true, syncStatus = "Syncing MyAmrita...", errorMessage = null) }
+            try {
+                val (att, marks) = engine.fetchBoth(
+                    attendanceTermId = _uiState.value.selectedAttendanceTermId.ifBlank { null },
+                    marksTermId = _uiState.value.selectedMarksTermId.takeIf { it != "default" },
+                    email = email,
+                    password = password,
+                    onStatus = { msg -> _uiState.update { it.copy(syncStatus = msg) } }
+                )
+                val now = System.currentTimeMillis()
+                val mergedAttByTerm = _uiState.value.attendanceByTerm.toMutableMap().apply {
+                    putAll(att.byTerm)
+                    if (att.activeTermId.isNotBlank()) put(att.activeTermId, att.subjects)
+                }
+                val mergedMarksByTerm = _uiState.value.marksByTerm.toMutableMap().apply {
+                    putAll(marks.byTerm)
+                    if (marks.activeTermId.isNotBlank()) put(marks.activeTermId, marks.rows)
+                }
+
+                withContext(Dispatchers.IO) {
+                    prefs.saveAttendanceCache(att.subjects, att.terms, mergedAttByTerm)
+                    prefs.lastAttendanceSyncMs = now
+                    prefs.lastAttendanceTermId = att.activeTermId
+
+                    prefs.saveMarksCache(marks.rows, marks.terms, mergedMarksByTerm)
+                    prefs.lastMarksSyncMs = now
+                    prefs.lastMarksTermId = marks.activeTermId
+                }
+
+                val groups = buildCourseMarksGroups(marks.rows, marks.activeTermId) { key ->
+                    prefs.getCustomMaxMark(key)
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        attendanceSubjects = att.subjects,
+                        attendanceByTerm = mergedAttByTerm,
+                        attendanceTerms = att.terms,
+                        selectedAttendanceTermId = att.activeTermId,
+                        lastAttendanceSyncMs = now,
+                        rawMarkRows = marks.rows,
+                        marksByTerm = mergedMarksByTerm,
+                        courseMarksGroups = groups,
+                        marksTerms = marks.terms,
+                        selectedMarksTermId = marks.activeTermId,
+                        lastMarksSyncMs = now
+                    )
+                }
+            } catch (_: PortalAuthRequiredException) {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        showLoginDialog = true,
+                        pendingSyncAfterLogin = SyncTarget.BOTH
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        errorMessage = e.message ?: "Failed to sync portal data."
+                    )
+                }
+            }
+        }
+    }
+
+    fun signOutAndClearPortalCache() {
+        viewModelScope.launch {
+            engine.signOut()
+            withContext(Dispatchers.IO) {
+                prefs.clearPortalCache()
+            }
+            _uiState.update {
+                it.copy(
+                    attendanceSubjects = emptyList(),
+                    attendanceByTerm = emptyMap(),
+                    attendanceTerms = emptyList(),
+                    selectedAttendanceTermId = "",
+                    lastAttendanceSyncMs = 0L,
+                    rawMarkRows = emptyList(),
+                    marksByTerm = emptyMap(),
+                    courseMarksGroups = emptyList(),
+                    marksTerms = emptyList(),
+                    selectedMarksTermId = "default",
+                    lastMarksSyncMs = 0L,
+                    errorMessage = null
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,44 @@
+# Built application files
+*.apk
+*.ap_
+*.aab
+
+# Files for the ART/Dalvik VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+build/
+app/build/
+
+# Gradle & Kotlin caches
+.gradle/
+.kotlin/
+.cxx/
+
+# Local configuration & secrets (NEVER commit)
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+google-services.json
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Proguard / R8 outputs
+proguard/
+mapping.txt
+
+# Log files
+*.log
