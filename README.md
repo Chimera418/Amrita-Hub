@@ -6,14 +6,14 @@
 
 **The fast, lightweight, all-in-one Android companion for Amrita students — Attendance & Bunk Calculator, Marks Aggregator, and Feedback Automater in a ~2 MB native Kotlin app.**
 
-[![Latest Release](https://img.shields.io/github/v/release/Aneesh241/Amrita-Hub?style=for-the-badge&color=39C5C8&labelColor=A90050)](https://github.com/Aneesh241/Amrita-Hub/releases/latest)
-[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-39C5C8?style=for-the-badge&logo=android&logoColor=white&labelColor=131C23)](https://github.com/Aneesh241/Amrita-Hub/releases/latest)
-[![APK Size](https://img.shields.io/badge/APK%20Size-~2.0%20MB-A90050?style=for-the-badge&labelColor=131C23)](https://github.com/Aneesh241/Amrita-Hub/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/Chimera418/Amrita-Hub?style=for-the-badge&color=39C5C8&labelColor=A90050)](https://github.com/Chimera418/Amrita-Hub/releases/latest)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-39C5C8?style=for-the-badge&logo=android&logoColor=white&labelColor=131C23)](https://github.com/Chimera418/Amrita-Hub/releases/latest)
+[![APK Size](https://img.shields.io/badge/APK%20Size-~2.0%20MB-A90050?style=for-the-badge&labelColor=131C23)](https://github.com/Chimera418/Amrita-Hub/releases/latest)
 [![Kotlin + Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20%2B%20M3-39C5C8?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=131C23)](#tech-stack--architecture)
 
 <br />
 
-### [**Download Latest Signed APK (v1.1.0)**](https://github.com/Aneesh241/Amrita-Hub/releases/latest)
+### [**Download Latest Signed APK (v1.1.0)**](https://github.com/Chimera418/Amrita-Hub/releases/latest)
 
 </div>
 
@@ -61,7 +61,7 @@
 
 ## Installation (Android)
 
-1. Go to the [**Releases page**](https://github.com/Aneesh241/Amrita-Hub/releases/latest) and download **`Amrita-Hub-v1.1.0.apk`** (~2.0 MB, universal APK for all Android 8.0+ devices).
+1. Go to the [**Releases page**](https://github.com/Chimera418/Amrita-Hub/releases/latest) and download **`Amrita-Hub-v1.1.0.apk`** (~2.0 MB, universal APK for all Android 8.0+ devices).
 2. Open the downloaded `.apk` on your phone (if prompted, allow **Install unknown apps** for your browser/file manager).
 3. Launch **Amrita Hub**, tap **Fetch Attendance** or **Sign In**, complete Microsoft SSO + MFA once, and the app will automatically capture your attendance & marks across all semesters and return to the dashboard.
 
