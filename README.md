@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable-nodpi/ic_amrita_hero_logo.png" alt="Amrita Hub Logo" width="210" />
+<img src="app/src/main/res/drawable-nodpi/ic_amrita_hero_logo.png" alt="Amrita Hub Logo" width="340" />
 
 # Amrita Hub
 

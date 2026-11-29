@@ -209,9 +209,9 @@ private fun AllInOneAppShell(
                                 }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "MIKU EDITION • Attendance • Marks",
+                                    text = "YOUR CAMPUS. ONE HUB.",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MikuBrand.TealGlow.copy(alpha = 0.9f)
+                                    color = MikuBrand.TealGlow.copy(alpha = 0.92f)
                                 )
                             }
                         }

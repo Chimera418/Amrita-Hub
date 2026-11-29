@@ -18,7 +18,7 @@ object MikuBrand {
     val Magenta = Color(0xFFA90050)
     val MagentaDeep = Color(0xFF98033D)
     val MagentaBright = Color(0xFFFF4D9E)
-    val DeepSlate = Color(0xFF0A1116)
+    val DeepSlate = Color(0xFF0B0B10)
     val Canvas = Color(0xFFF7F7F7)
 }
 
@@ -79,17 +79,17 @@ private val MikuDarkScheme = darkColorScheme(
     onTertiary = Color(0xFF003638),
     tertiaryContainer = Color(0xFF004E52),
     onTertiaryContainer = Color(0xFFC2FDFB),
-    background = Color(0xFF0A1116),
-    onBackground = Color(0xFFE3F5F5),
-    surface = Color(0xFF0A1116),
-    onSurface = Color(0xFFE3F5F5),
-    surfaceVariant = Color(0xFF1D3439),
-    onSurfaceVariant = Color(0xFF9BC6C8),
-    surfaceContainerLowest = Color(0xFF070D11),
-    surfaceContainerLow = Color(0xFF101B22),
-    surfaceContainer = Color(0xFF15232C),
-    surfaceContainerHigh = Color(0xFF1C2E39),
-    surfaceContainerHighest = Color(0xFF243A47),
+    background = Color(0xFF0B0B10),
+    onBackground = Color(0xFFE6F4F5),
+    surface = Color(0xFF0B0B10),
+    onSurface = Color(0xFFE6F4F5),
+    surfaceVariant = Color(0xFF1D2D34),
+    onSurfaceVariant = Color(0xFF9EC3C6),
+    surfaceContainerLowest = Color(0xFF07070B),
+    surfaceContainerLow = Color(0xFF12141D),
+    surfaceContainer = Color(0xFF171A25),
+    surfaceContainerHigh = Color(0xFF1E2330),
+    surfaceContainerHighest = Color(0xFF272D3D),
     outline = Color(0xFF3F6A6E),
     outlineVariant = Color(0xFF1F3B40),
     error = Color(0xFFFFB4AB),

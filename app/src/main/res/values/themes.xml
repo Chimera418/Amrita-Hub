@@ -10,6 +10,6 @@
         <item name="postSplashScreenTheme">@style/Theme.AmritaFeedback</item>
     </style>
 
-    <color name="splash_bg">#98033D</color>
-    <color name="window_bg">#0A1116</color>
+    <color name="splash_bg">#9B0645</color>
+    <color name="window_bg">#0B0B10</color>
 </resources>

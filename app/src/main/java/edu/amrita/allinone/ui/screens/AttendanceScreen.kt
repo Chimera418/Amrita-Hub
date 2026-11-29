@@ -757,16 +757,17 @@ private fun AttendanceEmptyState(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MikuBrand.Canvas,
-                border = BorderStroke(2.dp, Brush.linearGradient(listOf(MikuBrand.Teal, MikuBrand.Magenta)))
+                shape = RoundedCornerShape(22.dp),
+                color = MikuBrand.DeepSlate,
+                border = BorderStroke(2.dp, Brush.linearGradient(listOf(MikuBrand.Teal, MikuBrand.MagentaBright)))
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_amrita_hero_logo),
                     contentDescription = "Amrita Hub Logo",
                     modifier = Modifier
-                        .size(148.dp)
-                        .padding(14.dp)
+                        .width(230.dp)
+                        .height(194.dp)
+                        .clip(RoundedCornerShape(20.dp))
                 )
             }
             Text(
