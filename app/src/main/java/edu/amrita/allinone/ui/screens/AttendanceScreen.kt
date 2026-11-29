@@ -766,7 +766,7 @@ private fun AttendanceEmptyState(
                     contentDescription = "Amrita Hub Logo",
                     modifier = Modifier
                         .width(230.dp)
-                        .height(194.dp)
+                        .height(178.dp)
                         .clip(RoundedCornerShape(20.dp))
                 )
             }
