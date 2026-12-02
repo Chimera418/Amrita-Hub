@@ -36,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -57,6 +58,7 @@ import edu.amrita.allinone.ui.SyncTarget
 import edu.amrita.allinone.ui.theme.AppThemeStyle
 import edu.amrita.feedbackautomater.BuildConfig
 import edu.amrita.feedbackautomater.ui.screens.SettingsScreen
+import java.util.Locale
 
 @Composable
 fun AllInOneSettingsScreen(
@@ -80,9 +82,20 @@ fun AllInOneSettingsScreen(
         portalState.availableUpdate?.let { update ->
             UpdateAvailableBannerCard(
                 update = update,
-                onDownload = {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
+                isDownloading = portalState.isDownloadingUpdate,
+                progress = portalState.updateDownloadProgress,
+                downloadedBytes = portalState.updateDownloadedBytes,
+                totalBytes = portalState.updateTotalBytes,
+                isDownloaded = !portalState.downloadedUpdatePath.isNullOrBlank(),
+                needsInstallPermission = portalState.updateNeedsInstallPermission,
+                errorMessage = portalState.updateDownloadError,
+                onDirectDownload = {
+                    if (update.isDirectApk) {
+                        portalVm.downloadAndInstallUpdate()
+                    } else {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
+                        }
                     }
                 },
                 onOpenReleasePage = {
@@ -355,9 +368,20 @@ fun AllInOneSettingsScreen(
 @Composable
 private fun UpdateAvailableBannerCard(
     update: AppUpdateInfo,
-    onDownload: () -> Unit,
+    isDownloading: Boolean,
+    progress: Float?,
+    downloadedBytes: Long,
+    totalBytes: Long,
+    isDownloaded: Boolean,
+    needsInstallPermission: Boolean,
+    errorMessage: String?,
+    onDirectDownload: () -> Unit,
     onOpenReleasePage: () -> Unit
 ) {
+    val sizeLabel = if (update.assetSizeBytes > 0L) {
+        String.format(Locale.US, " (%.1f MB)", update.assetSizeBytes / (1024.0 * 1024.0))
+    } else ""
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -387,7 +411,7 @@ private fun UpdateAvailableBannerCard(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "Current: v${BuildConfig.VERSION_NAME}",
+                        text = "Current: v${BuildConfig.VERSION_NAME}$sizeLabel",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                     )
@@ -404,22 +428,82 @@ private fun UpdateAvailableBannerCard(
                 )
             }
 
+            if (isDownloading) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (progress != null) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                        )
+                        val pct = (progress * 100).toInt()
+                        val dlMb = downloadedBytes / (1024.0 * 1024.0)
+                        val totMb = totalBytes / (1024.0 * 1024.0)
+                        Text(
+                            text = String.format(Locale.US, "Downloading APK… %d%% (%.1f / %.1f MB)", pct, dlMb, totMb),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                        )
+                        Text(
+                            text = "Downloading APK…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            if (needsInstallPermission) {
+                Text(
+                    text = "Allow \"Install unknown apps\" for Amrita Hub in Android Settings, then tap Install Update again.",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = onDownload,
+                    onClick = onDirectDownload,
+                    enabled = !isDownloading,
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (update.isDirectApk) "Download APK" else "Get Update")
+                    Text(
+                        when {
+                            isDownloading -> "Downloading…"
+                            isDownloaded -> "Install Update"
+                            update.isDirectApk -> "Download & Install"
+                            else -> "Get Update"
+                        }
+                    )
                 }
-                if (update.isDirectApk) {
-                    OutlinedButton(onClick = onOpenReleasePage) {
-                        Text("Notes")
-                    }
+                OutlinedButton(
+                    onClick = onOpenReleasePage,
+                    enabled = !isDownloading
+                ) {
+                    Text("Browser")
                 }
             }
         }

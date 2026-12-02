@@ -20,6 +20,7 @@ import edu.amrita.allinone.model.MarksTier
 import edu.amrita.allinone.model.RawMarkRow
 import edu.amrita.allinone.model.buildCourseMarksGroups
 import edu.amrita.allinone.ui.theme.AppThemeStyle
+import java.io.File
 import java.util.UUID
 import edu.amrita.feedbackautomater.data.PrefsManager
 import kotlinx.coroutines.Dispatchers
@@ -75,7 +76,14 @@ data class PortalUiState(
     // GitHub Releases Update Checker
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppUpdateInfo? = null,
-    val updateStatusMessage: String? = null
+    val updateStatusMessage: String? = null,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Float? = null,
+    val updateDownloadedBytes: Long = 0L,
+    val updateTotalBytes: Long = 0L,
+    val downloadedUpdatePath: String? = null,
+    val updateDownloadError: String? = null,
+    val updateNeedsInstallPermission: Boolean = false
 )
 
 class PortalViewModel(application: Application) : AndroidViewModel(application) {
@@ -304,6 +312,91 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }
                 }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val state = _uiState.value
+        val update = state.availableUpdate ?: return
+        if (state.isDownloadingUpdate || !update.isDirectApk) return
+
+        val appContext = getApplication<Application>().applicationContext
+        val existingPath = state.downloadedUpdatePath
+        if (!existingPath.isNullOrBlank()) {
+            val existingFile = File(existingPath)
+            if (existingFile.exists() && existingFile.length() > 0L) {
+                triggerApkInstall(appContext, existingFile)
+                return
+            }
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    updateDownloadProgress = null,
+                    updateDownloadedBytes = 0L,
+                    updateTotalBytes = update.assetSizeBytes,
+                    updateDownloadError = null,
+                    updateNeedsInstallPermission = false
+                )
+            }
+            try {
+                val apkFile = AppUpdateChecker.downloadApk(
+                    context = appContext,
+                    update = update,
+                    onProgress = { downloaded, total ->
+                        val frac = if (total > 0L) {
+                            (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                        } else null
+                        _uiState.update {
+                            it.copy(
+                                updateDownloadProgress = frac,
+                                updateDownloadedBytes = downloaded,
+                                updateTotalBytes = total
+                            )
+                        }
+                    }
+                )
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadProgress = 1f,
+                        downloadedUpdatePath = apkFile.absolutePath,
+                        updateDownloadError = null
+                    )
+                }
+                triggerApkInstall(appContext, apkFile)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadProgress = null,
+                        updateDownloadError = e.message?.take(100) ?: "Download failed."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun triggerApkInstall(context: android.content.Context, apkFile: File) {
+        if (!AppUpdateChecker.canRequestPackageInstalls(context)) {
+            _uiState.update {
+                it.copy(
+                    updateNeedsInstallPermission = true,
+                    updateDownloadError = null
+                )
+            }
+            runCatching { AppUpdateChecker.openUnknownSourcesSettings(context) }
+            return
+        }
+        _uiState.update { it.copy(updateNeedsInstallPermission = false, updateDownloadError = null) }
+        try {
+            AppUpdateChecker.launchApkInstaller(context, apkFile)
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(updateDownloadError = e.message?.take(100) ?: "Could not launch installer.")
             }
         }
     }

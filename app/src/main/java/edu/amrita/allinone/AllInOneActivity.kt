@@ -1,7 +1,9 @@
 package edu.amrita.allinone
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -29,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Menu
@@ -55,6 +59,7 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -68,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,8 +137,10 @@ private fun AllInOneAppShell(
 
     val selectedIndex = portalState.selectedTabIndex.coerceIn(0, MainDestination.entries.lastIndex)
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var dismissUpdateStrip by rememberSaveable { mutableStateOf(false) }
     var feedbackSubTab by rememberSaveable { mutableIntStateOf(0) }
     val destination = MainDestination.entries[selectedIndex]
+    val context = LocalContext.current
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -460,6 +468,93 @@ private fun AllInOneAppShell(
                                     )
                                 )
                         )
+                    }
+
+                    val pendingUpdate = portalState.availableUpdate
+                    if (!showSettings && pendingUpdate != null && !dismissUpdateStrip) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Download,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = when {
+                                            portalState.isDownloadingUpdate -> {
+                                                val pct = portalState.updateDownloadProgress?.let { " ${(it * 100).toInt()}%" }.orEmpty()
+                                                "Downloading v${pendingUpdate.latestVersion}…$pct"
+                                            }
+                                            !portalState.downloadedUpdatePath.isNullOrBlank() ->
+                                                "v${pendingUpdate.latestVersion} ready to install"
+                                            else -> "Update v${pendingUpdate.latestVersion} available"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            if (pendingUpdate.isDirectApk) {
+                                                portalVm.downloadAndInstallUpdate()
+                                            } else {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pendingUpdate.downloadUrl)))
+                                                }
+                                            }
+                                        },
+                                        enabled = !portalState.isDownloadingUpdate
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                portalState.isDownloadingUpdate -> "Downloading"
+                                                !portalState.downloadedUpdatePath.isNullOrBlank() -> "Install"
+                                                else -> "Download"
+                                            },
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (!portalState.isDownloadingUpdate) {
+                                        IconButton(
+                                            onClick = { dismissUpdateStrip = true },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Dismiss update notice",
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (portalState.isDownloadingUpdate) {
+                                    val prog = portalState.updateDownloadProgress
+                                    if (prog != null) {
+                                        LinearProgressIndicator(
+                                            progress = { prog },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             },
