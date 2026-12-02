@@ -24,6 +24,14 @@ class AllInOnePrefs(context: Context) {
         get() = prefs.getBoolean(KEY_INCLUDE_MEDICAL, false)
         set(value) = prefs.edit().putBoolean(KEY_INCLUDE_MEDICAL, value).apply()
 
+    var studentName: String
+        get() = prefs.getString("student_name", "").orEmpty()
+        set(value) = prefs.edit().putString("student_name", value).apply()
+
+    var studentRoll: String
+        get() = prefs.getString("student_roll", "").orEmpty()
+        set(value) = prefs.edit().putString("student_roll", value).apply()
+
     var lastAttendanceSyncMs: Long
         get() = prefs.getLong(KEY_ATTENDANCE_SYNC_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_ATTENDANCE_SYNC_MS, value).apply()
@@ -165,6 +173,8 @@ class AllInOnePrefs(context: Context) {
             .remove(KEY_MARKS_TERMS)
             .remove(KEY_MARKS_SYNC_MS)
             .remove(KEY_MARKS_TERM_ID)
+            .remove("student_name")
+            .remove("student_roll")
             .apply()
     }
 

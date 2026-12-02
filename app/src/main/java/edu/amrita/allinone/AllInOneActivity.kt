@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -151,6 +152,12 @@ private fun AllInOneAppShell(
     val queuedCount = feedbackState.queueItems.size + feedbackState.batchItems.size
 
     val isMiku = portalState.themeStyle == AppThemeStyle.MIKU_TEAL
+    val studentName = portalState.studentName.trim()
+    val studentRoll = portalState.studentRoll.trim()
+    val hasStudentInfo = studentName.isNotBlank() || studentRoll.isNotBlank()
+    val studentLabel = listOf(studentName, studentRoll)
+        .filter { it.isNotBlank() }
+        .joinToString(" • ")
 
     AmritaHubTheme(style = portalState.themeStyle) {
     ModalNavigationDrawer(
@@ -213,6 +220,28 @@ private fun AllInOneAppShell(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MikuBrand.TealGlow.copy(alpha = 0.92f)
                                 )
+                                if (hasStudentInfo) {
+                                    Spacer(Modifier.height(6.dp))
+                                    if (studentName.isNotBlank()) {
+                                        Text(
+                                            text = studentName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (studentRoll.isNotBlank()) {
+                                        Text(
+                                            text = studentRoll,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.8f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -253,6 +282,27 @@ private fun AllInOneAppShell(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (hasStudentInfo) {
+                                Spacer(Modifier.height(4.dp))
+                                if (studentName.isNotBlank()) {
+                                    Text(
+                                        text = studentName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (studentRoll.isNotBlank()) {
+                                    Text(
+                                        text = studentRoll,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(bottom = 8.dp))
@@ -335,7 +385,17 @@ private fun AllInOneAppShell(
                                         Text(
                                             text = portalState.syncStatus,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    } else if (studentLabel.isNotBlank() && !showSettings) {
+                                        Text(
+                                            text = studentLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import edu.amrita.allinone.data.AllInOnePrefs
 import edu.amrita.allinone.engine.AmritaPortalEngine
 import edu.amrita.allinone.engine.PortalAuthRequiredException
+import edu.amrita.allinone.engine.StudentProfile
 import edu.amrita.allinone.model.AcademicTermOption
 import edu.amrita.allinone.model.AttendanceStatus
 import edu.amrita.allinone.model.AttendanceSubject
@@ -54,7 +55,9 @@ data class PortalUiState(
     val expandedCourseCodes: Set<String> = emptySet(),
     val lastMarksSyncMs: Long = 0L,
     // Optional auto-login credentials (in-memory only for password)
-    val savedEmailHint: String = ""
+    val savedEmailHint: String = "",
+    val studentName: String = "",
+    val studentRoll: String = ""
 )
 
 class PortalViewModel(application: Application) : AndroidViewModel(application) {
@@ -116,7 +119,9 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             marksTierFilter = savedMarksFilter,
             expandedCourseCodes = prefs.expandedCourseCodes,
             lastMarksSyncMs = prefs.lastMarksSyncMs,
-            savedEmailHint = feedbackPrefs.lastEmailOrRoll
+            savedEmailHint = feedbackPrefs.lastEmailOrRoll,
+            studentName = prefs.studentName,
+            studentRoll = prefs.studentRoll
         )
     }
 
@@ -286,6 +291,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     password = password,
                     onStatus = { msg -> _uiState.update { it.copy(syncStatus = msg) } }
                 )
+                saveStudent(result.student)
                 val now = System.currentTimeMillis()
                 val mergedByTerm = _uiState.value.attendanceByTerm.toMutableMap().apply {
                     putAll(result.byTerm)
@@ -345,6 +351,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     password = password,
                     onStatus = { msg -> _uiState.update { it.copy(syncStatus = msg) } }
                 )
+                saveStudent(result.student)
                 val now = System.currentTimeMillis()
                 val mergedByTerm = _uiState.value.marksByTerm.toMutableMap().apply {
                     putAll(result.byTerm)
@@ -408,6 +415,12 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     password = password,
                     onStatus = { msg -> _uiState.update { it.copy(syncStatus = msg) } }
                 )
+                saveStudent(
+                    StudentProfile(
+                        name = att.student.name.ifBlank { marks.student.name },
+                        roll = att.student.roll.ifBlank { marks.student.roll }
+                    )
+                )
                 val now = System.currentTimeMillis()
                 val mergedAttByTerm = _uiState.value.attendanceByTerm.toMutableMap().apply {
                     putAll(att.byTerm)
@@ -470,6 +483,15 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun saveStudent(profile: StudentProfile) {
+        if (profile.isEmpty) return
+        val name = profile.name.ifBlank { prefs.studentName }
+        val roll = profile.roll.ifBlank { prefs.studentRoll }
+        prefs.studentName = name
+        prefs.studentRoll = roll
+        _uiState.update { it.copy(studentName = name, studentRoll = roll) }
+    }
+
     fun signOutAndClearPortalCache() {
         viewModelScope.launch {
             engine.signOut()
@@ -478,6 +500,8 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             }
             _uiState.update {
                 it.copy(
+                    studentName = "",
+                    studentRoll = "",
                     attendanceSubjects = emptyList(),
                     attendanceByTerm = emptyMap(),
                     attendanceTerms = emptyList(),

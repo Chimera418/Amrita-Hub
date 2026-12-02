@@ -12,18 +12,24 @@ import edu.amrita.allinone.model.RawMarkRow
 
 class PortalAuthRequiredException(message: String = "Please sign in to MyAmrita to fetch your data.") : Exception(message)
 
+data class StudentProfile(val name: String = "", val roll: String = "") {
+    val isEmpty get() = name.isBlank() && roll.isBlank()
+}
+
 data class AttendanceFetchResult(
     val subjects: List<AttendanceSubject>,
     val terms: List<AcademicTermOption>,
     val activeTermId: String,
-    val byTerm: Map<String, List<AttendanceSubject>> = emptyMap()
+    val byTerm: Map<String, List<AttendanceSubject>> = emptyMap(),
+    val student: StudentProfile = StudentProfile()
 )
 
 data class MarksFetchResult(
     val rows: List<RawMarkRow>,
     val terms: List<AcademicTermOption>,
     val activeTermId: String,
-    val byTerm: Map<String, List<RawMarkRow>> = emptyMap()
+    val byTerm: Map<String, List<RawMarkRow>> = emptyMap(),
+    val student: StudentProfile = StudentProfile()
 )
 
 /** Opens the portal in WebView (with androidx.webkit) and receives all-semester JSON from the local JS bridge. */
@@ -156,8 +162,14 @@ class AmritaPortalEngine(private val context: Context) {
             subjects = currentSubjects,
             terms = parseTerms(obj),
             activeTermId = activeId,
-            byTerm = byTerm
+            byTerm = byTerm,
+            student = parseStudent(obj)
         )
+    }
+
+    private fun parseStudent(obj: JSONObject): StudentProfile {
+        val s = obj.optJSONObject("student") ?: return StudentProfile()
+        return StudentProfile(s.optString("name").trim(), s.optString("roll").trim())
     }
 
     private fun parseMarksRows(rows: JSONArray?): List<RawMarkRow> {
@@ -198,7 +210,8 @@ class AmritaPortalEngine(private val context: Context) {
             rows = currentRows,
             terms = parseTerms(obj),
             activeTermId = activeId,
-            byTerm = byTerm
+            byTerm = byTerm,
+            student = parseStudent(obj)
         )
     }
 

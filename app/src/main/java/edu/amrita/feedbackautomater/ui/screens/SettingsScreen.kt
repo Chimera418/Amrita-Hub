@@ -24,14 +24,24 @@ import androidx.compose.ui.unit.dp
 import edu.amrita.feedbackautomater.BuildConfig
 
 @Composable
-fun SettingsScreen(isRunning: Boolean, onClearSaved: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    isRunning: Boolean,
+    onClearSaved: () -> Unit,
+    modifier: Modifier = Modifier,
+    scrollable: Boolean = true
+) {
     val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
-    Column(
-        modifier = modifier
+    val columnMod = if (scrollable) {
+        modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(vertical = 8.dp)
-    ) {
+    } else {
+        modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+    }
+    Column(modifier = columnMod) {
         ListItem(
             headlineContent = { Text("Amrita Feedback Automater") },
             supportingContent = { Text("Version ${BuildConfig.VERSION_NAME}") },
