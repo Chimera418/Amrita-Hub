@@ -59,10 +59,40 @@ data class GpaSummary(
     val usesPreviousInputs: Boolean
 )
 
+private val GLUED_COURSE_CODE_RE = Regex("^([0-9]{2}[A-Za-z]{2,5}[0-9]{3}[A-Za-z0-9]?)[\\s\\-:]*([A-Za-z].+)$")
+
+/**
+ * Splits glued portal course strings like "22AIE301Probabilistic Reasoning" into
+ * ("22AIE301", "Probabilistic Reasoning") and avoids repeating identical code/name strings.
+ */
+fun splitCourseCodeAndName(rawCode: String, rawName: String): Pair<String, String> {
+    val c = rawCode.trim()
+    val n = rawName.trim()
+    val source = when {
+        c.isNotEmpty() && (n.isEmpty() || n.equals(c, ignoreCase = true)) -> c
+        n.isNotEmpty() && c.isEmpty() -> n
+        else -> {
+            // Check if c itself accidentally holds glued code+name
+            val m = GLUED_COURSE_CODE_RE.find(c)
+            if (m != null && n.equals(c, ignoreCase = true)) {
+                return m.groupValues[1].uppercase(Locale.ROOT) to m.groupValues[2].trim()
+            }
+            return c to n
+        }
+    }
+    val m = GLUED_COURSE_CODE_RE.find(source)
+    return if (m != null) {
+        m.groupValues[1].uppercase(Locale.ROOT) to m.groupValues[2].trim()
+    } else {
+        "" to source
+    }
+}
+
 fun gpaCourseKey(courseCode: String, courseName: String): String {
-    val code = courseCode.trim().uppercase(Locale.ROOT)
+    val (cleanCode, cleanName) = splitCourseCodeAndName(courseCode, courseName)
+    val code = cleanCode.trim().uppercase(Locale.ROOT)
     if (code.isNotEmpty()) return code
-    return courseName.trim().uppercase(Locale.ROOT).replace(Regex("\\s+"), "_")
+    return cleanName.trim().uppercase(Locale.ROOT).replace(Regex("\\s+"), "_")
 }
 
 fun defaultCreditsForCourse(courseCode: String, courseName: String): Double {
@@ -83,15 +113,20 @@ fun buildGpaEntriesForTerm(
     val entries = linkedMapOf<String, GpaCourseEntry>()
 
     attendanceSubjects.forEach { subj ->
-        val key = gpaCourseKey(subj.courseCode, subj.courseName)
+        val (cleanCode, cleanName) = splitCourseCodeAndName(subj.courseCode, subj.courseName)
+        val key = gpaCourseKey(cleanCode, cleanName)
+        val legacyKey = subj.courseCode.trim().uppercase(Locale.ROOT)
         if (key.isBlank() || entries.containsKey(key)) return@forEach
-        val credits = savedCredits[key] ?: defaultCreditsForCourse(subj.courseCode, subj.courseName)
+        val credits = savedCredits[key]
+            ?: savedCredits[legacyKey]
+            ?: defaultCreditsForCourse(cleanCode, cleanName)
+        val grade = savedGrades[key] ?: savedGrades[legacyKey]
         entries[key] = GpaCourseEntry(
             courseKey = key,
-            courseCode = subj.courseCode.trim(),
-            courseName = subj.courseName.trim().ifBlank { subj.courseCode.trim() },
+            courseCode = cleanCode,
+            courseName = cleanName.ifBlank { cleanCode },
             credits = credits,
-            grade = savedGrades[key],
+            grade = grade,
             isCustom = false
         )
     }

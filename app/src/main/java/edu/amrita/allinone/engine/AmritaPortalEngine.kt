@@ -9,6 +9,7 @@ import org.json.JSONObject
 import edu.amrita.allinone.model.AcademicTermOption
 import edu.amrita.allinone.model.AttendanceSubject
 import edu.amrita.allinone.model.RawMarkRow
+import edu.amrita.allinone.model.splitCourseCodeAndName
 
 class PortalAuthRequiredException(message: String = "Please sign in to MyAmrita to fetch your data.") : Exception(message)
 
@@ -124,10 +125,14 @@ class AmritaPortalEngine(private val context: Context) {
                 val percentage = row.optString(n - 2).trim().toDouble()
                 if (total <= 0) continue
                 val course = row.optString(2).split(Regex("\\s*\\n\\s*"), limit = 2)
+                val (parsedCode, parsedName) = splitCourseCodeAndName(
+                    course.firstOrNull().orEmpty(),
+                    course.getOrNull(1) ?: course.firstOrNull().orEmpty()
+                )
                 subjects += AttendanceSubject(
                     serialNumber = row.optString(0),
-                    courseCode = course.firstOrNull().orEmpty(),
-                    courseName = course.getOrNull(1) ?: course.firstOrNull().orEmpty(),
+                    courseCode = parsedCode,
+                    courseName = parsedName,
                     className = row.optString(1),
                     faculty = row.optString(n - 7),
                     total = total,

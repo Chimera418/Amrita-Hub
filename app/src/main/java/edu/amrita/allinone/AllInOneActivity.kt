@@ -212,148 +212,58 @@ private fun AllInOneAppShell(
         gesturesEnabled = !showSettings,
         drawerContent = {
             ModalDrawerSheet {
-                // Branded Drawer Header (Heavy Miku x Amrita Magenta banner when Miku theme is active)
-                if (isMiku) {
-                    Box(
+                // Clean unified Drawer Header across all themes
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_amrita_logo),
+                        contentDescription = "Amrita Hub Logo",
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        MikuBrand.MagentaDeep,
-                                        Color(0xFF1B192E),
-                                        MikuBrand.TealDeep
-                                    )
-                                )
-                            )
-                            .padding(horizontal = 20.dp, vertical = 22.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_amrita_logo),
-                                contentDescription = "Amrita Hub Logo",
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(1.5.dp, MikuBrand.Teal, RoundedCornerShape(14.dp))
-                            )
-                            Spacer(Modifier.width(14.dp))
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "Amrita Hub",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MikuBrand.Teal.copy(alpha = 0.22f),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, MikuBrand.Teal)
-                                    ) {
-                                        Text(
-                                            text = "01",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MikuBrand.TealGlow,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = "Amrita Bengaluru • Attendance • Marks • GPA",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MikuBrand.TealGlow.copy(alpha = 0.92f)
-                                )
-                                if (hasStudentInfo) {
-                                    Spacer(Modifier.height(6.dp))
-                                    if (studentName.isNotBlank()) {
-                                        Text(
-                                            text = studentName,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    if (studentRoll.isNotBlank()) {
-                                        Text(
-                                            text = studentRoll,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.8f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(MikuBrand.MagentaBright, MikuBrand.Teal)
-                                )
-                            )
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
                     )
-                    Spacer(Modifier.height(8.dp))
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_amrita_logo),
-                            contentDescription = "Amrita Hub Logo",
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Amrita Hub",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
+                        if (hasStudentInfo) {
+                            Spacer(Modifier.height(2.dp))
+                            if (studentName.isNotBlank()) {
+                                Text(
+                                    text = studentName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (studentRoll.isNotBlank()) {
+                                Text(
+                                    text = studentRoll,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        } else {
                             Text(
-                                text = "Amrita Hub",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Amrita Bengaluru • Attendance • Marks • GPA",
+                                text = "Attendance • Marks • GPA",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (hasStudentInfo) {
-                                Spacer(Modifier.height(4.dp))
-                                if (studentName.isNotBlank()) {
-                                    Text(
-                                        text = studentName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (studentRoll.isNotBlank()) {
-                                    Text(
-                                        text = studentRoll,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
                         }
                     }
-                    HorizontalDivider(modifier = Modifier.padding(bottom = 8.dp))
                 }
+                HorizontalDivider(modifier = Modifier.padding(bottom = 8.dp))
 
                 NavigationDrawerItem(
                     label = { Text(MainDestination.ATTENDANCE.navLabel) },
@@ -532,17 +442,8 @@ private fun AllInOneAppShell(
                     )
                     if (showProgress) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    } else if (isMiku) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.5.dp)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(MikuBrand.Teal, MikuBrand.MagentaBright, MikuBrand.Teal)
-                                    )
-                                )
-                        )
+                    } else {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
 
                     val pendingUpdate = portalState.availableUpdate

@@ -74,6 +74,7 @@ import edu.amrita.allinone.model.AttendanceMetrics
 import edu.amrita.allinone.model.AttendanceStatus
 import edu.amrita.allinone.model.AttendanceSubject
 import edu.amrita.allinone.model.computeAttendanceMetrics
+import edu.amrita.allinone.model.splitCourseCodeAndName
 import edu.amrita.allinone.ui.PortalUiState
 import edu.amrita.allinone.ui.PortalViewModel
 import edu.amrita.allinone.ui.SyncTarget
@@ -285,10 +286,7 @@ private fun AttendanceSummaryCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = if (isMiku) BorderStroke(
-            1.5.dp,
-            Brush.linearGradient(listOf(MikuBrand.Teal, MikuBrand.MagentaBright))
-        ) else null
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -557,14 +555,19 @@ private fun AttendanceSubjectCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    val (displayCode, displayName) = remember(subject.courseCode, subject.courseName) {
+                        splitCourseCodeAndName(subject.courseCode, subject.courseName)
+                    }
+                    if (displayCode.isNotBlank()) {
+                        Text(
+                            text = displayCode,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(
-                        text = subject.courseCode,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = subject.courseName,
+                        text = displayName,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
@@ -758,8 +761,8 @@ private fun AttendanceEmptyState(
         ) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MikuBrand.DeepSlate,
-                border = BorderStroke(2.dp, Brush.linearGradient(listOf(MikuBrand.Teal, MikuBrand.MagentaBright)))
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_amrita_hero_logo),

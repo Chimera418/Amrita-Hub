@@ -1,6 +1,5 @@
 package edu.amrita.allinone.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,21 +21,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,8 +67,6 @@ import edu.amrita.allinone.model.computeGpaSummary
 import edu.amrita.allinone.model.formatCredits
 import edu.amrita.allinone.ui.PortalUiState
 import edu.amrita.allinone.ui.PortalViewModel
-import edu.amrita.allinone.ui.theme.LocalIsMikuTheme
-import edu.amrita.allinone.ui.theme.MikuBrand
 import edu.amrita.feedbackautomater.ui.theme.Semantic
 import java.util.Locale
 
@@ -105,7 +103,6 @@ fun GpaCalculatorScreen(
         )
     }
 
-    // Aggregate across all graded terms when no previous CGPA/credits are manually entered
     val allTermTotals = remember(
         state.attendanceByTerm,
         state.attendanceSubjects,
@@ -148,8 +145,8 @@ fun GpaCalculatorScreen(
     }
 
     var showAddCourseDialog by rememberSaveable { mutableStateOf(false) }
-    var showGradeScale by rememberSaveable { mutableStateOf(false) }
-    var showCgpaInputs by rememberSaveable { mutableStateOf(false) }
+    var showGradeScaleDialog by rememberSaveable { mutableStateOf(false) }
+    var showPrevCgpaDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showAddCourseDialog) {
         AddCustomCourseDialog(
@@ -161,250 +158,210 @@ fun GpaCalculatorScreen(
         )
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Hero SGPA / CGPA Card
-        item {
-            GpaHeroCard(summary = summary)
-        }
+    if (showGradeScaleDialog) {
+        GradeScaleDialog(onDismiss = { showGradeScaleDialog = false })
+    }
 
-        // Term selector + Previous CGPA / Credits (collapsible)
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                border = CardDefaults.outlinedCardBorder()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+    if (showPrevCgpaDialog) {
+        PreviousCgpaDialog(
+            initialCgpa = state.gpaPreviousCgpa,
+            initialCredits = state.gpaPreviousCredits,
+            onDismiss = { showPrevCgpaDialog = false },
+            onSave = { cgpa, creds ->
+                vm.setGpaPreviousCgpa(cgpa)
+                vm.setGpaPreviousCredits(creds)
+                showPrevCgpaDialog = false
+            }
+        )
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Compact SGPA / CGPA Summary Header
+            item {
+                GpaSummaryCard(summary = summary)
+            }
+
+            // Term Selector (only if multiple terms exist)
+            if (state.attendanceTerms.size > 1) {
+                item {
+                    TermSelectorDropdown(
+                        terms = state.attendanceTerms,
+                        selectedTermId = activeTermId,
+                        enabled = !state.isSyncing,
+                        onSelect = { vm.selectGpaTerm(it) }
+                    )
+                }
+            }
+
+            // Single-line quick action chips (never wrap or clip)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (state.attendanceTerms.size > 1) {
-                        TermSelectorDropdown(
-                            terms = state.attendanceTerms,
-                            selectedTermId = activeTermId,
-                            enabled = !state.isSyncing,
-                            onSelect = { vm.selectGpaTerm(it) }
-                        )
-                        HorizontalDivider()
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    val hasPrev = summary.usesPreviousInputs
+                    AssistChip(
+                        onClick = { showPrevCgpaDialog = true },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = {
                             Text(
-                                text = "Previous Semesters (for CGPA)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
+                                text = if (hasPrev) {
+                                    "Prev: ${state.gpaPreviousCgpa} (${state.gpaPreviousCredits} cr)"
+                                } else {
+                                    "Previous CGPA"
+                                },
+                                maxLines = 1
+                            )
+                        },
+                        colors = if (hasPrev) {
+                            AssistChipDefaults.assistChipColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                leadingIconContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        } else {
+                            AssistChipDefaults.assistChipColors()
+                        }
+                    )
+
+                    AssistChip(
+                        onClick = { showGradeScaleDialog = true },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text("Grade Scale", maxLines = 1) }
+                    )
+
+                    if (termGrades.isNotEmpty()) {
+                        AssistChip(
+                            onClick = { vm.clearGpaGradesForTerm(activeTermId) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text("Reset", maxLines = 1) }
+                        )
+                    }
+                }
+            }
+
+            if (entries.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Calculate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(34.dp)
                             )
                             Text(
-                                text = if (summary.usesPreviousInputs) {
-                                    "Prev CGPA ${state.gpaPreviousCgpa} • ${state.gpaPreviousCredits} credits"
-                                } else {
-                                    "Optional — enter prior CGPA & credits, or grade multiple terms"
-                                },
+                                text = "No courses loaded",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Sync Attendance to pull your semester courses automatically, or tap + to add one.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                        IconButton(onClick = { showCgpaInputs = !showCgpaInputs }) {
-                            Icon(
-                                imageVector = if (showCgpaInputs) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = "Toggle previous CGPA inputs"
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(visible = showCgpaInputs) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedTextField(
-                                    value = state.gpaPreviousCgpa,
-                                    onValueChange = { vm.setGpaPreviousCgpa(it) },
-                                    label = { Text("Previous CGPA") },
-                                    placeholder = { Text("e.g. 8.45") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                Button(
+                                    onClick = { vm.refreshAttendance() },
+                                    enabled = !state.isSyncing,
                                     modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = state.gpaPreviousCredits,
-                                    onValueChange = { vm.setGpaPreviousCredits(it) },
-                                    label = { Text("Prev Credits") },
-                                    placeholder = { Text("e.g. 64") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (state.gpaPreviousCgpa.isNotBlank() || state.gpaPreviousCredits.isNotBlank()) {
-                                TextButton(
-                                    onClick = {
-                                        vm.setGpaPreviousCgpa("")
-                                        vm.setGpaPreviousCredits("")
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                                 ) {
-                                    Text("Clear previous CGPA")
+                                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Sync")
+                                }
+                                OutlinedButton(
+                                    onClick = { showAddCourseDialog = true },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Add Course")
                                 }
                             }
                         }
                     }
-
-                    HorizontalDivider()
-
+                }
+            } else {
+                item {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(
-                            onClick = { showGradeScale = !showGradeScale },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                        ) {
-                            Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Amrita Bengaluru Grade Scale")
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (termGrades.isNotEmpty()) {
-                                TextButton(
-                                    onClick = { vm.clearGpaGradesForTerm(activeTermId) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                ) {
-                                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Reset")
-                                }
-                            }
-                            TextButton(
-                                onClick = { showAddCourseDialog = true },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Add Course")
-                            }
-                        }
-                    }
-
-                    AnimatedVisibility(visible = showGradeScale) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = AmritaGrade.entries.joinToString("  •  ") { grade ->
-                                    val pts = if (grade.points % 1.0 == 0.0) grade.points.toInt().toString()
-                                    else String.format(Locale.US, "%.1f", grade.points)
-                                    "${grade.label}: $pts"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (entries.isEmpty()) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Calculate,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp)
-                        )
                         Text(
-                            text = "No subjects loaded yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Sync your Attendance to auto-load your semester courses, or add courses manually.",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Courses (${entries.size})",
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { vm.refreshAttendance() },
-                                enabled = !state.isSyncing,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Sync Attendance")
-                            }
-                            OutlinedButton(
-                                onClick = { showAddCourseDialog = true },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Add Course")
-                            }
-                        }
+                        Text(
+                            text = "Credits & grades auto-save",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-            }
-        } else {
-            item {
-                Text(
-                    text = "Courses (${entries.size}) — credits & grades save automatically",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
-            }
 
-            items(entries, key = { "${activeTermId}_${it.courseKey}" }) { entry ->
-                GpaCourseCard(
-                    entry = entry,
-                    onCreditsChange = { newCredits -> vm.setGpaCourseCredits(entry.courseKey, newCredits) },
-                    onGradeSelect = { grade -> vm.setGpaCourseGrade(activeTermId, entry.courseKey, grade) },
-                    onDeleteCustom = if (entry.isCustom) {
-                        { vm.removeCustomGpaCourse(activeTermId, entry.courseKey) }
-                    } else null
-                )
+                items(entries, key = { "${activeTermId}_${it.courseKey}" }) { entry ->
+                    GpaCourseRowCard(
+                        entry = entry,
+                        onCreditsChange = { newCredits -> vm.setGpaCourseCredits(entry.courseKey, newCredits) },
+                        onGradeSelect = { grade -> vm.setGpaCourseGrade(activeTermId, entry.courseKey, grade) },
+                        onDeleteCustom = if (entry.isCustom) {
+                            { vm.removeCustomGpaCourse(activeTermId, entry.courseKey) }
+                        } else null
+                    )
+                }
             }
         }
 
-        item { Spacer(Modifier.height(16.dp)) }
+        FloatingActionButton(
+            onClick = { showAddCourseDialog = true },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "Add custom course")
+        }
     }
 }
 
 @Composable
-private fun GpaHeroCard(summary: GpaSummary) {
-    val isMiku = LocalIsMikuTheme.current
+private fun GpaSummaryCard(summary: GpaSummary) {
     val sgpaColor = when {
         summary.semesterCredits == 0.0 -> MaterialTheme.colorScheme.onSurfaceVariant
-        summary.sgpa >= 8.5 -> if (isMiku) MikuBrand.Teal else Semantic.colors.success
+        summary.sgpa >= 8.5 -> Semantic.colors.success
         summary.sgpa >= 7.0 -> MaterialTheme.colorScheme.primary
         summary.sgpa >= 5.5 -> Semantic.colors.warning
         else -> MaterialTheme.colorScheme.error
@@ -413,24 +370,23 @@ private fun GpaHeroCard(summary: GpaSummary) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = if (isMiku) BorderStroke(
-            1.5.dp,
-            Brush.linearGradient(listOf(MikuBrand.Teal, MikuBrand.MagentaBright))
-        ) else null
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
-                        text = "Semester SGPA",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "SGPA",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
@@ -440,32 +396,224 @@ private fun GpaHeroCard(summary: GpaSummary) {
                         color = sgpaColor
                     )
                     Text(
-                        text = "${summary.gradedCourseCount}/${summary.totalCourseCount} courses graded • ${formatCredits(summary.semesterCredits)} cr",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "${formatCredits(summary.semesterCredits)} credits",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                VerticalDivider(
+                    modifier = Modifier.height(54.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Text(
+                        text = "CGPA",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (summary.cumulativeCredits > 0.0) String.format(Locale.US, "%.2f", summary.cgpa) else "—",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "${formatCredits(summary.cumulativeCredits)} total cr",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+            Text(
+                text = "${summary.gradedCourseCount} of ${summary.totalCourseCount} courses graded",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun GpaCourseRowCard(
+    entry: GpaCourseEntry,
+    onCreditsChange: (Double) -> Unit,
+    onGradeSelect: (AmritaGrade?) -> Unit,
+    onDeleteCustom: (() -> Unit)?
+) {
+    var creditMenuExpanded by remember { mutableStateOf(false) }
+    var gradeMenuExpanded by remember { mutableStateOf(false) }
+    val creditPresets = listOf(0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                if (entry.courseCode.isNotBlank()) {
+                    Text(
+                        text = entry.courseCode,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = entry.courseName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // Inline Credits Pill
+            Box {
+                Surface(
+                    onClick = { creditMenuExpanded = true },
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (summary.cumulativeCredits > 0.0) String.format(Locale.US, "%.2f", summary.cgpa) else "—",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            text = "${formatCredits(entry.credits)} cr",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (entry.credits == 0.0) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurface
                         )
-                        Text(
-                            text = "CGPA (${formatCredits(summary.cumulativeCredits)} cr)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDropDown,
+                            contentDescription = "Select credits",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                DropdownMenu(
+                    expanded = creditMenuExpanded,
+                    onDismissRequest = { creditMenuExpanded = false }
+                ) {
+                    creditPresets.forEach { preset ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (preset == 0.0) "0 cr (Exclude)"
+                                    else "${formatCredits(preset)} credits"
+                                )
+                            },
+                            onClick = {
+                                creditMenuExpanded = false
+                                onCreditsChange(preset)
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Inline Grade Dropdown Pill
+            Box {
+                val hasGrade = entry.grade != null
+                Surface(
+                    onClick = { gradeMenuExpanded = true },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (hasGrade) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = if (hasGrade) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    else null
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = entry.grade?.label ?: "Grade",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (hasGrade) FontWeight.Bold else FontWeight.Medium,
+                            color = if (hasGrade) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDropDown,
+                            contentDescription = "Select grade",
+                            modifier = Modifier.size(16.dp),
+                            tint = if (hasGrade) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = gradeMenuExpanded,
+                    onDismissRequest = { gradeMenuExpanded = false }
+                ) {
+                    if (hasGrade) {
+                        DropdownMenuItem(
+                            text = { Text("Clear grade", color = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                gradeMenuExpanded = false
+                                onGradeSelect(null)
+                            }
+                        )
+                        HorizontalDivider()
+                    }
+                    AmritaGrade.entries.forEach { grade ->
+                        val pts = if (grade.points % 1.0 == 0.0) grade.points.toInt().toString()
+                        else String.format(Locale.US, "%.1f", grade.points)
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "${grade.label}  (${grade.description})",
+                                        fontWeight = if (entry.grade == grade) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = pts,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            },
+                            onClick = {
+                                gradeMenuExpanded = false
+                                onGradeSelect(grade)
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (onDeleteCustom != null) {
+                IconButton(onClick = onDeleteCustom, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Remove custom course",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -473,137 +621,100 @@ private fun GpaHeroCard(summary: GpaSummary) {
 }
 
 @Composable
-private fun GpaCourseCard(
-    entry: GpaCourseEntry,
-    onCreditsChange: (Double) -> Unit,
-    onGradeSelect: (AmritaGrade?) -> Unit,
-    onDeleteCustom: (() -> Unit)?
+private fun PreviousCgpaDialog(
+    initialCgpa: String,
+    initialCredits: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
 ) {
-    var creditMenuExpanded by remember { mutableStateOf(false) }
-    val creditPresets = listOf(0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0)
+    var cgpa by remember { mutableStateOf(initialCgpa) }
+    var credits by remember { mutableStateOf(initialCredits) }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = CardDefaults.outlinedCardBorder()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    if (entry.courseCode.isNotBlank()) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Previous Semesters") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Enter your CGPA and completed credits before this semester to compute cumulative CGPA.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = cgpa,
+                    onValueChange = { cgpa = it.filter { c -> c.isDigit() || c == '.' }.take(6) },
+                    label = { Text("Previous CGPA") },
+                    placeholder = { Text("e.g. 8.52") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = credits,
+                    onValueChange = { credits = it.filter { c -> c.isDigit() || c == '.' }.take(6) },
+                    label = { Text("Completed Credits") },
+                    placeholder = { Text("e.g. 120") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(cgpa, credits) }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (cgpa.isNotBlank() || credits.isNotBlank()) {
+                    TextButton(onClick = { onSave("", "") }) {
+                        Text("Clear")
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun GradeScaleDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Grade Scale (10-Point)") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AmritaGrade.entries.forEach { grade ->
+                    val pts = if (grade.points % 1.0 == 0.0) grade.points.toInt().toString()
+                    else String.format(Locale.US, "%.1f", grade.points)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = entry.courseCode,
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "${grade.label} — ${grade.description}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = pts,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    Text(
-                        text = entry.courseName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // Credits stepper + quick dropdown for half-credits / 0-credit audit courses
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { onCreditsChange((entry.credits - 1.0).coerceAtLeast(0.0)) },
-                        enabled = entry.credits > 0.0,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Decrease credits", modifier = Modifier.size(18.dp))
-                    }
-
-                    Box {
-                        Surface(
-                            onClick = { creditMenuExpanded = true },
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = "${formatCredits(entry.credits)} cr",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (entry.credits == 0.0) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = creditMenuExpanded,
-                            onDismissRequest = { creditMenuExpanded = false }
-                        ) {
-                            creditPresets.forEach { preset ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (preset == 0.0) "0 cr (Exclude / Audit)"
-                                            else "${formatCredits(preset)} credits"
-                                        )
-                                    },
-                                    onClick = {
-                                        creditMenuExpanded = false
-                                        onCreditsChange(preset)
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { onCreditsChange((entry.credits + 1.0).coerceAtMost(12.0)) },
-                        enabled = entry.credits < 12.0,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Increase credits", modifier = Modifier.size(18.dp))
-                    }
-
-                    if (onDeleteCustom != null) {
-                        IconButton(onClick = onDeleteCustom, modifier = Modifier.size(32.dp)) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "Remove custom course",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
                 }
             }
-
-            // Horizontal scrollable grade selector chips (tap again to unselect)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                AmritaGrade.entries.forEach { grade ->
-                    val selected = entry.grade == grade
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onGradeSelect(if (selected) null else grade) },
-                        label = {
-                            Text(
-                                text = grade.label,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    )
-                }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
             }
         }
-    }
+    )
 }
 
 @Composable
@@ -626,7 +737,7 @@ private fun AddCustomCourseDialog(
                     value = code,
                     onValueChange = { code = it },
                     label = { Text("Course Code (optional)") },
-                    placeholder = { Text("e.g. 23CSE301") },
+                    placeholder = { Text("e.g. 22AIE301") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -640,7 +751,7 @@ private fun AddCustomCourseDialog(
                 )
                 OutlinedTextField(
                     value = creditsText,
-                    onValueChange = { creditsText = it },
+                    onValueChange = { creditsText = it.filter { c -> c.isDigit() || c == '.' }.take(5) },
                     label = { Text("Credits") },
                     placeholder = { Text("e.g. 3 or 1.5") },
                     singleLine = true,
