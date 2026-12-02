@@ -5,16 +5,22 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import edu.amrita.allinone.data.AllInOnePrefs
 import edu.amrita.allinone.engine.AmritaPortalEngine
+import edu.amrita.allinone.engine.AppUpdateChecker
+import edu.amrita.allinone.engine.AppUpdateInfo
 import edu.amrita.allinone.engine.PortalAuthRequiredException
 import edu.amrita.allinone.engine.StudentProfile
+import edu.amrita.allinone.engine.UpdateCheckOutcome
 import edu.amrita.allinone.model.AcademicTermOption
+import edu.amrita.allinone.model.AmritaGrade
 import edu.amrita.allinone.model.AttendanceStatus
 import edu.amrita.allinone.model.AttendanceSubject
 import edu.amrita.allinone.model.CourseMarksGroup
+import edu.amrita.allinone.model.CustomGpaCourse
 import edu.amrita.allinone.model.MarksTier
 import edu.amrita.allinone.model.RawMarkRow
 import edu.amrita.allinone.model.buildCourseMarksGroups
 import edu.amrita.allinone.ui.theme.AppThemeStyle
+import java.util.UUID
 import edu.amrita.feedbackautomater.data.PrefsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +40,7 @@ data class PortalUiState(
     val pendingSyncAfterLogin: SyncTarget? = null,
     val selectedTabIndex: Int = 0,
     val themeStyle: AppThemeStyle = AppThemeStyle.AMRITA_CRIMSON,
+    val amoledBlack: Boolean = false,
     // Attendance
     val attendanceSubjects: List<AttendanceSubject> = emptyList(),
     val attendanceByTerm: Map<String, List<AttendanceSubject>> = emptyMap(),
@@ -57,7 +64,18 @@ data class PortalUiState(
     // Optional auto-login credentials (in-memory only for password)
     val savedEmailHint: String = "",
     val studentName: String = "",
-    val studentRoll: String = ""
+    val studentRoll: String = "",
+    // GPA Calculator (Amrita Bengaluru)
+    val selectedGpaTermId: String = "",
+    val gpaCourseCredits: Map<String, Double> = emptyMap(),
+    val gpaGradesByTerm: Map<String, Map<String, AmritaGrade>> = emptyMap(),
+    val gpaCustomCoursesByTerm: Map<String, List<CustomGpaCourse>> = emptyMap(),
+    val gpaPreviousCgpa: String = "",
+    val gpaPreviousCredits: String = "",
+    // GitHub Releases Update Checker
+    val isCheckingUpdate: Boolean = false,
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateStatusMessage: String? = null
 )
 
 class PortalViewModel(application: Application) : AndroidViewModel(application) {
@@ -68,6 +86,10 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<PortalUiState> = _uiState.asStateFlow()
+
+    init {
+        checkForAppUpdate(silent = true)
+    }
 
     private fun loadInitialState(): PortalUiState {
         val (fallbackAtt, attTerms) = prefs.loadAttendanceCache()
@@ -103,6 +125,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         return PortalUiState(
             selectedTabIndex = prefs.lastSelectedTab,
             themeStyle = AppThemeStyle.fromKey(prefs.appThemeKey),
+            amoledBlack = prefs.amoledBlack,
             attendanceSubjects = activeAttSubjects,
             attendanceByTerm = attByTerm,
             attendanceTerms = attTerms,
@@ -121,14 +144,20 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             lastMarksSyncMs = prefs.lastMarksSyncMs,
             savedEmailHint = feedbackPrefs.lastEmailOrRoll,
             studentName = prefs.studentName,
-            studentRoll = prefs.studentRoll
+            studentRoll = prefs.studentRoll,
+            selectedGpaTermId = prefs.lastGpaTermId.ifBlank { activeAttTerm },
+            gpaCourseCredits = prefs.loadGpaCourseCredits(),
+            gpaGradesByTerm = prefs.loadGpaGradesByTerm(),
+            gpaCustomCoursesByTerm = prefs.loadGpaCustomCoursesByTerm(),
+            gpaPreviousCgpa = prefs.gpaPreviousCgpa,
+            gpaPreviousCredits = prefs.gpaPreviousCredits
         )
     }
 
     // ---- Navigation / Global UI State ----
 
     fun setSelectedTab(index: Int) {
-        val clamped = index.coerceIn(0, 2)
+        val clamped = index.coerceIn(0, 3)
         prefs.lastSelectedTab = clamped
         _uiState.update { it.copy(selectedTabIndex = clamped) }
     }
@@ -136,6 +165,147 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     fun setThemeStyle(style: AppThemeStyle) {
         prefs.appThemeKey = style.storageKey
         _uiState.update { it.copy(themeStyle = style) }
+    }
+
+    fun setAmoledBlack(enabled: Boolean) {
+        prefs.amoledBlack = enabled
+        _uiState.update { it.copy(amoledBlack = enabled) }
+    }
+
+    // ---- GPA Calculator controls ----
+
+    fun selectGpaTerm(termId: String) {
+        prefs.lastGpaTermId = termId
+        _uiState.update { it.copy(selectedGpaTermId = termId) }
+    }
+
+    fun setGpaCourseCredits(courseKey: String, credits: Double) {
+        if (!credits.isFinite() || credits < 0.0 || credits > 12.0) return
+        val next = _uiState.value.gpaCourseCredits.toMutableMap().apply { put(courseKey, credits) }
+        prefs.saveGpaCourseCredits(next)
+        _uiState.update { it.copy(gpaCourseCredits = next) }
+    }
+
+    fun setGpaCourseGrade(termId: String, courseKey: String, grade: AmritaGrade?) {
+        val allTerms = _uiState.value.gpaGradesByTerm.toMutableMap()
+        val termMap = allTerms[termId]?.toMutableMap() ?: linkedMapOf()
+        if (grade == null) {
+            termMap.remove(courseKey)
+        } else {
+            termMap[courseKey] = grade
+        }
+        if (termMap.isEmpty()) {
+            allTerms.remove(termId)
+        } else {
+            allTerms[termId] = termMap
+        }
+        prefs.saveGpaGradesByTerm(allTerms)
+        _uiState.update { it.copy(gpaGradesByTerm = allTerms) }
+    }
+
+    fun clearGpaGradesForTerm(termId: String) {
+        val allTerms = _uiState.value.gpaGradesByTerm.toMutableMap().apply { remove(termId) }
+        prefs.saveGpaGradesByTerm(allTerms)
+        _uiState.update { it.copy(gpaGradesByTerm = allTerms) }
+    }
+
+    fun addCustomGpaCourse(termId: String, courseCode: String, courseName: String, credits: Double) {
+        val cleanCode = courseCode.trim()
+        val cleanName = courseName.trim()
+        if (cleanCode.isEmpty() && cleanName.isEmpty()) return
+        val safeCredits = credits.takeIf { it.isFinite() && it in 0.0..12.0 } ?: 3.0
+        val id = "custom_${UUID.randomUUID()}"
+        val entry = CustomGpaCourse(
+            id = id,
+            termId = termId,
+            courseCode = cleanCode,
+            courseName = cleanName.ifBlank { cleanCode },
+            credits = safeCredits
+        )
+        val nextCustom = _uiState.value.gpaCustomCoursesByTerm.toMutableMap()
+        nextCustom[termId] = nextCustom[termId].orEmpty() + entry
+        val nextCredits = _uiState.value.gpaCourseCredits.toMutableMap().apply { put(id, safeCredits) }
+        prefs.saveGpaCustomCoursesByTerm(nextCustom)
+        prefs.saveGpaCourseCredits(nextCredits)
+        _uiState.update { it.copy(gpaCustomCoursesByTerm = nextCustom, gpaCourseCredits = nextCredits) }
+    }
+
+    fun removeCustomGpaCourse(termId: String, courseId: String) {
+        val nextCustom = _uiState.value.gpaCustomCoursesByTerm.toMutableMap()
+        val filtered = nextCustom[termId].orEmpty().filterNot { it.id == courseId }
+        if (filtered.isEmpty()) nextCustom.remove(termId) else nextCustom[termId] = filtered
+
+        val nextGrades = _uiState.value.gpaGradesByTerm.toMutableMap()
+        nextGrades[termId]?.toMutableMap()?.let { m ->
+            m.remove(courseId)
+            if (m.isEmpty()) nextGrades.remove(termId) else nextGrades[termId] = m
+        }
+
+        val nextCredits = _uiState.value.gpaCourseCredits.toMutableMap().apply { remove(courseId) }
+        prefs.saveGpaCustomCoursesByTerm(nextCustom)
+        prefs.saveGpaGradesByTerm(nextGrades)
+        prefs.saveGpaCourseCredits(nextCredits)
+        _uiState.update {
+            it.copy(
+                gpaCustomCoursesByTerm = nextCustom,
+                gpaGradesByTerm = nextGrades,
+                gpaCourseCredits = nextCredits
+            )
+        }
+    }
+
+    fun setGpaPreviousCgpa(raw: String) {
+        val clean = raw.filter { it.isDigit() || it == '.' }.take(6)
+        prefs.gpaPreviousCgpa = clean
+        _uiState.update { it.copy(gpaPreviousCgpa = clean) }
+    }
+
+    fun setGpaPreviousCredits(raw: String) {
+        val clean = raw.filter { it.isDigit() || it == '.' }.take(6)
+        prefs.gpaPreviousCredits = clean
+        _uiState.update { it.copy(gpaPreviousCredits = clean) }
+    }
+
+    // ---- In-App GitHub Update Checker ----
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_uiState.value.isCheckingUpdate) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdate = true,
+                    updateStatusMessage = if (silent) it.updateStatusMessage else "Checking GitHub releases…"
+                )
+            }
+            when (val outcome = AppUpdateChecker.checkForUpdate()) {
+                is UpdateCheckOutcome.Available -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = outcome.info,
+                            updateStatusMessage = "Update v${outcome.info.latestVersion} available"
+                        )
+                    }
+                }
+                is UpdateCheckOutcome.UpToDate -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = null,
+                            updateStatusMessage = if (silent) null else "You're up to date (v${outcome.currentVersion})"
+                        )
+                    }
+                }
+                is UpdateCheckOutcome.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            updateStatusMessage = if (silent) null else "Update check failed: ${outcome.message}"
+                        )
+                    }
+                }
+            }
+        }
     }
 
     // ---- Attendance controls ----

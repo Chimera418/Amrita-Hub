@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Menu
@@ -79,6 +80,7 @@ import edu.amrita.allinone.ui.components.PortalLoginDialog
 import edu.amrita.allinone.ui.screens.AllInOneSettingsScreen
 import edu.amrita.allinone.ui.screens.AttendanceScreen
 import edu.amrita.allinone.ui.screens.FeedbackHostScreen
+import edu.amrita.allinone.ui.screens.GpaCalculatorScreen
 import edu.amrita.allinone.ui.screens.MarksScreen
 import edu.amrita.allinone.ui.theme.AmritaHubTheme
 import edu.amrita.allinone.ui.theme.AppThemeStyle
@@ -114,7 +116,8 @@ class AllInOneActivity : ComponentActivity() {
 private enum class MainDestination(val title: String, val navLabel: String) {
     ATTENDANCE("Attendance", "Attendance"),
     MARKS("Marks", "Marks"),
-    FEEDBACK("Feedback Automater", "Feedback Automater")
+    FEEDBACK("Feedback Automater", "Feedback Automater"),
+    GPA("GPA Calculator", "GPA Calculator")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -159,7 +162,7 @@ private fun AllInOneAppShell(
         .filter { it.isNotBlank() }
         .joinToString(" • ")
 
-    AmritaHubTheme(style = portalState.themeStyle) {
+    AmritaHubTheme(style = portalState.themeStyle, amoledBlack = portalState.amoledBlack) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = !showSettings,
@@ -216,7 +219,7 @@ private fun AllInOneAppShell(
                                 }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "Attendance • Marks • Feedback",
+                                    text = "Amrita Bengaluru • Attendance • Marks • GPA",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MikuBrand.TealGlow.copy(alpha = 0.92f)
                                 )
@@ -278,7 +281,7 @@ private fun AllInOneAppShell(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Attendance • Marks • Feedback",
+                                text = "Amrita Bengaluru • Attendance • Marks • GPA",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -333,6 +336,18 @@ private fun AllInOneAppShell(
                 )
 
                 NavigationDrawerItem(
+                    label = { Text(MainDestination.GPA.navLabel) },
+                    selected = !showSettings && destination == MainDestination.GPA,
+                    onClick = {
+                        showSettings = false
+                        portalVm.setSelectedTab(MainDestination.GPA.ordinal)
+                        scope.launch { drawerState.close() }
+                    },
+                    icon = { Icon(Icons.Rounded.Calculate, contentDescription = null) },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+
+                NavigationDrawerItem(
                     label = { Text(MainDestination.FEEDBACK.navLabel) },
                     selected = !showSettings && destination == MainDestination.FEEDBACK,
                     onClick = {
@@ -358,6 +373,9 @@ private fun AllInOneAppShell(
                         scope.launch { drawerState.close() }
                     },
                     icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                    badge = if (portalState.availableUpdate != null) {
+                        { Badge { Text("New") } }
+                    } else null,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
             }
@@ -497,6 +515,7 @@ private fun AllInOneAppShell(
                     )
                     destination == MainDestination.ATTENDANCE -> AttendanceScreen(portalState, portalVm)
                     destination == MainDestination.MARKS -> MarksScreen(portalState, portalVm)
+                    destination == MainDestination.GPA -> GpaCalculatorScreen(portalState, portalVm)
                     else -> FeedbackHostScreen(
                         vm = feedbackVm,
                         subTab = feedbackSubTab,

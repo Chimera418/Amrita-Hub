@@ -2,7 +2,9 @@ package edu.amrita.allinone.data
 
 import android.content.Context
 import edu.amrita.allinone.model.AcademicTermOption
+import edu.amrita.allinone.model.AmritaGrade
 import edu.amrita.allinone.model.AttendanceSubject
+import edu.amrita.allinone.model.CustomGpaCourse
 import edu.amrita.allinone.model.RawMarkRow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,8 +51,8 @@ class AllInOnePrefs(context: Context) {
         set(value) = prefs.edit().putString(KEY_ATTENDANCE_TERM_ID, value).apply()
 
     var lastSelectedTab: Int
-        get() = prefs.getInt(KEY_SELECTED_TAB, 0).coerceIn(0, 2)
-        set(value) = prefs.edit().putInt(KEY_SELECTED_TAB, value.coerceIn(0, 2)).apply()
+        get() = prefs.getInt(KEY_SELECTED_TAB, 0).coerceIn(0, 3)
+        set(value) = prefs.edit().putInt(KEY_SELECTED_TAB, value.coerceIn(0, 3)).apply()
 
     var lastAttendanceFilter: String
         get() = prefs.getString(KEY_ATTENDANCE_FILTER, "").orEmpty()
@@ -63,6 +65,22 @@ class AllInOnePrefs(context: Context) {
     var appThemeKey: String
         get() = prefs.getString(KEY_APP_THEME, "miku").orEmpty().ifBlank { "miku" }
         set(value) = prefs.edit().putString(KEY_APP_THEME, value).apply()
+
+    var amoledBlack: Boolean
+        get() = prefs.getBoolean(KEY_AMOLED_BLACK, false)
+        set(value) = prefs.edit().putBoolean(KEY_AMOLED_BLACK, value).apply()
+
+    var lastGpaTermId: String
+        get() = prefs.getString(KEY_GPA_TERM_ID, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_GPA_TERM_ID, value).apply()
+
+    var gpaPreviousCgpa: String
+        get() = prefs.getString(KEY_GPA_PREV_CGPA, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_GPA_PREV_CGPA, value).apply()
+
+    var gpaPreviousCredits: String
+        get() = prefs.getString(KEY_GPA_PREV_CREDITS, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_GPA_PREV_CREDITS, value).apply()
 
     var expandedCourseCodes: Set<String>
         get() = prefs.getStringSet(KEY_EXPANDED_COURSES, emptySet())?.toSet() ?: emptySet()
@@ -315,6 +333,115 @@ class AllInOnePrefs(context: Context) {
         return out
     }
 
+    fun saveGpaCourseCredits(credits: Map<String, Double>) {
+        val obj = JSONObject()
+        credits.forEach { (k, v) -> if (v.isFinite() && v >= 0.0) obj.put(k, v) }
+        prefs.edit().putString(KEY_GPA_CREDITS_JSON, obj.toString()).apply()
+    }
+
+    fun loadGpaCourseCredits(): Map<String, Double> {
+        val raw = prefs.getString(KEY_GPA_CREDITS_JSON, null) ?: return emptyMap()
+        val out = linkedMapOf<String, Double>()
+        try {
+            val obj = JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optDouble(k, -1.0)
+                if (v.isFinite() && v >= 0.0) out[k] = v
+            }
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        return out
+    }
+
+    fun saveGpaGradesByTerm(byTerm: Map<String, Map<String, AmritaGrade>>) {
+        val root = JSONObject()
+        byTerm.forEach { (termId, map) ->
+            val termObj = JSONObject()
+            map.forEach { (courseKey, grade) -> termObj.put(courseKey, grade.name) }
+            root.put(termId, termObj)
+        }
+        prefs.edit().putString(KEY_GPA_GRADES_BY_TERM_JSON, root.toString()).apply()
+    }
+
+    fun loadGpaGradesByTerm(): Map<String, Map<String, AmritaGrade>> {
+        val raw = prefs.getString(KEY_GPA_GRADES_BY_TERM_JSON, null) ?: return emptyMap()
+        val out = linkedMapOf<String, Map<String, AmritaGrade>>()
+        try {
+            val root = JSONObject(raw)
+            val termKeys = root.keys()
+            while (termKeys.hasNext()) {
+                val tid = termKeys.next()
+                val termObj = root.optJSONObject(tid) ?: continue
+                val map = linkedMapOf<String, AmritaGrade>()
+                val cKeys = termObj.keys()
+                while (cKeys.hasNext()) {
+                    val ck = cKeys.next()
+                    val grade = AmritaGrade.fromNameOrLabel(termObj.optString(ck))
+                    if (grade != null) map[ck] = grade
+                }
+                if (map.isNotEmpty()) out[tid] = map
+            }
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        return out
+    }
+
+    fun saveGpaCustomCoursesByTerm(byTerm: Map<String, List<CustomGpaCourse>>) {
+        val root = JSONObject()
+        byTerm.forEach { (termId, list) ->
+            val arr = JSONArray()
+            list.forEach { c ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", c.id)
+                        put("termId", c.termId)
+                        put("courseCode", c.courseCode)
+                        put("courseName", c.courseName)
+                        put("credits", c.credits)
+                    }
+                )
+            }
+            root.put(termId, arr)
+        }
+        prefs.edit().putString(KEY_GPA_CUSTOM_COURSES_JSON, root.toString()).apply()
+    }
+
+    fun loadGpaCustomCoursesByTerm(): Map<String, List<CustomGpaCourse>> {
+        val raw = prefs.getString(KEY_GPA_CUSTOM_COURSES_JSON, null) ?: return emptyMap()
+        val out = linkedMapOf<String, List<CustomGpaCourse>>()
+        try {
+            val root = JSONObject(raw)
+            val termKeys = root.keys()
+            while (termKeys.hasNext()) {
+                val tid = termKeys.next()
+                val arr = root.optJSONArray(tid) ?: continue
+                val list = ArrayList<CustomGpaCourse>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id").trim()
+                    if (id.isEmpty()) continue
+                    list.add(
+                        CustomGpaCourse(
+                            id = id,
+                            termId = o.optString("termId", tid),
+                            courseCode = o.optString("courseCode"),
+                            courseName = o.optString("courseName"),
+                            credits = o.optDouble("credits", 3.0).takeIf { it.isFinite() && it >= 0.0 } ?: 3.0
+                        )
+                    )
+                }
+                if (list.isNotEmpty()) out[tid] = list
+            }
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        return out
+    }
+
     companion object {
         private const val KEY_MIN_ATTENDANCE = "min_attendance_pct"
         private const val KEY_INCLUDE_MEDICAL = "include_medical_leave"
@@ -333,5 +460,12 @@ class AllInOnePrefs(context: Context) {
         private const val KEY_ATTENDANCE_FILTER = "attendance_status_filter"
         private const val KEY_MARKS_TIER_FILTER = "marks_tier_filter"
         private const val KEY_APP_THEME = "app_theme_style"
+        private const val KEY_AMOLED_BLACK = "app_amoled_black"
+        private const val KEY_GPA_TERM_ID = "gpa_term_id"
+        private const val KEY_GPA_PREV_CGPA = "gpa_prev_cgpa"
+        private const val KEY_GPA_PREV_CREDITS = "gpa_prev_credits"
+        private const val KEY_GPA_CREDITS_JSON = "gpa_credits_json"
+        private const val KEY_GPA_GRADES_BY_TERM_JSON = "gpa_grades_by_term_json"
+        private const val KEY_GPA_CUSTOM_COURSES_JSON = "gpa_custom_courses_json"
     }
 }

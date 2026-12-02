@@ -1,5 +1,8 @@
 package edu.amrita.allinone.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,28 +25,37 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import edu.amrita.allinone.engine.AppUpdateInfo
 import edu.amrita.allinone.ui.PortalUiState
 import edu.amrita.allinone.ui.PortalViewModel
 import edu.amrita.allinone.ui.SyncTarget
 import edu.amrita.allinone.ui.theme.AppThemeStyle
+import edu.amrita.feedbackautomater.BuildConfig
 import edu.amrita.feedbackautomater.ui.screens.SettingsScreen
 
 @Composable
@@ -54,6 +66,7 @@ fun AllInOneSettingsScreen(
     onClearFeedbackPrefs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val studentName = portalState.studentName.trim()
     val studentRoll = portalState.studentRoll.trim()
     val hasStudentInfo = studentName.isNotBlank() || studentRoll.isNotBlank()
@@ -63,6 +76,23 @@ fun AllInOneSettingsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
+        // GitHub Release Update Banner (shown when a newer version is found)
+        portalState.availableUpdate?.let { update ->
+            UpdateAvailableBannerCard(
+                update = update,
+                onDownload = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
+                    }
+                },
+                onOpenReleasePage = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releasePageUrl)))
+                    }
+                }
+            )
+        }
+
         // Student Profile Card (Name + Roll No)
         Card(
             modifier = Modifier
@@ -96,7 +126,7 @@ fun AllInOneSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "Student Profile",
+                        text = "Student Profile • Amrita Bengaluru",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
@@ -130,7 +160,7 @@ fun AllInOneSettingsScreen(
             }
         }
 
-        // Appearance / Theme Switcher
+        // Appearance / Theme Switcher + AMOLED Pure Black Mode
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -146,30 +176,63 @@ fun AllInOneSettingsScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
+
+                val themeRows = AppThemeStyle.entries.chunked(2)
+                themeRows.forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowItems.forEach { style ->
+                            val subtitle = if (style == AppThemeStyle.DYNAMIC_YOU && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                                "Android 12+ (uses Crimson)"
+                            } else {
+                                style.subtitle
+                            }
+                            ThemeOptionTile(
+                                label = style.label,
+                                subtitle = subtitle,
+                                primaryDot = style.primaryPreview,
+                                accentDot = style.accentPreview,
+                                selected = portalState.themeStyle == style,
+                                onClick = { portalVm.setThemeStyle(style) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ThemeOptionTile(
-                        style = AppThemeStyle.MIKU_TEAL,
-                        primaryDot = Color(0xFF39C5C8),
-                        accentDot = Color(0xFFA90050),
-                        selected = portalState.themeStyle == AppThemeStyle.MIKU_TEAL,
-                        onClick = { portalVm.setThemeStyle(AppThemeStyle.MIKU_TEAL) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ThemeOptionTile(
-                        style = AppThemeStyle.AMRITA_CRIMSON,
-                        primaryDot = Color(0xFFBF0C4F),
-                        accentDot = Color(0xFFFFB0C7),
-                        selected = portalState.themeStyle == AppThemeStyle.AMRITA_CRIMSON,
-                        onClick = { portalVm.setThemeStyle(AppThemeStyle.AMRITA_CRIMSON) },
-                        modifier = Modifier.weight(1f)
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "AMOLED Pure Black",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Use true #000000 backgrounds when Dark Mode is active",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = portalState.amoledBlack,
+                        onCheckedChange = { portalVm.setAmoledBlack(it) }
                     )
                 }
             }
         }
 
+        // MyAmrita Portal Session
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -225,6 +288,58 @@ fun AllInOneSettingsScreen(
             }
         }
 
+        // App Updates (GitHub Releases)
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "App Updates",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Installed: Amrita Hub v${BuildConfig.VERSION_NAME} (Amrita Bengaluru)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                portalState.updateStatusMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (portalState.availableUpdate != null) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (portalState.availableUpdate != null) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                }
+                OutlinedButton(
+                    onClick = { portalVm.checkForAppUpdate(silent = false) },
+                    enabled = !portalState.isCheckingUpdate,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (portalState.isCheckingUpdate) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Checking GitHub Releases…")
+                    } else {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Check for Updates")
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
         HorizontalDivider()
         Spacer(Modifier.height(4.dp))
 
@@ -238,8 +353,83 @@ fun AllInOneSettingsScreen(
 }
 
 @Composable
+private fun UpdateAvailableBannerCard(
+    update: AppUpdateInfo,
+    onDownload: () -> Unit,
+    onOpenReleasePage: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NewReleases,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Update Available — v${update.latestVersion}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "Current: v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                }
+            }
+
+            if (update.releaseNotes.isNotBlank()) {
+                Text(
+                    text = update.releaseNotes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onDownload,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (update.isDirectApk) "Download APK" else "Get Update")
+                }
+                if (update.isDirectApk) {
+                    OutlinedButton(onClick = onOpenReleasePage) {
+                        Text("Notes")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ThemeOptionTile(
-    style: AppThemeStyle,
+    label: String,
+    subtitle: String,
     primaryDot: Color,
     accentDot: Color,
     selected: Boolean,
@@ -291,14 +481,18 @@ private fun ThemeOptionTile(
                 }
             }
             Text(
-                text = style.label,
+                text = label,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = style.subtitle,
+                text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
