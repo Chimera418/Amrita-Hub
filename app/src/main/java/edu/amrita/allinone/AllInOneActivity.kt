@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Close
@@ -41,8 +43,10 @@ import androidx.compose.material.icons.rounded.Queue
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -82,6 +86,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import edu.amrita.allinone.ui.PortalViewModel
+import edu.amrita.allinone.ui.SyncTarget
 import edu.amrita.allinone.ui.components.PortalLoginDialog
 import edu.amrita.allinone.ui.screens.AllInOneSettingsScreen
 import edu.amrita.allinone.ui.screens.AttendanceScreen
@@ -137,6 +142,7 @@ private fun AllInOneAppShell(
 
     val selectedIndex = portalState.selectedTabIndex.coerceIn(0, MainDestination.entries.lastIndex)
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showSignOutConfirm by rememberSaveable { mutableStateOf(false) }
     var dismissUpdateStrip by rememberSaveable { mutableStateOf(false) }
     var feedbackSubTab by rememberSaveable { mutableIntStateOf(0) }
     val destination = MainDestination.entries[selectedIndex]
@@ -166,9 +172,39 @@ private fun AllInOneAppShell(
     val studentName = portalState.studentName.trim()
     val studentRoll = portalState.studentRoll.trim()
     val hasStudentInfo = studentName.isNotBlank() || studentRoll.isNotBlank()
+    val isSignedIn = hasStudentInfo ||
+        portalState.attendanceSubjects.isNotEmpty() ||
+        portalState.rawMarkRows.isNotEmpty() ||
+        portalState.lastAttendanceSyncMs > 0L ||
+        portalState.lastMarksSyncMs > 0L
     val studentLabel = listOf(studentName, studentRoll)
         .filter { it.isNotBlank() }
         .joinToString(" • ")
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            title = { Text("Sign out of MyAmrita?") },
+            text = {
+                Text("This clears your portal session, student profile, and cached attendance & marks from this device.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutConfirm = false
+                        portalVm.signOutAndClearPortalCache()
+                    }
+                ) {
+                    Text("Sign Out")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     AmritaHubTheme(style = portalState.themeStyle, amoledBlack = portalState.amoledBlack) {
     ModalNavigationDrawer(
@@ -386,6 +422,28 @@ private fun AllInOneAppShell(
                     } else null,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
+
+                NavigationDrawerItem(
+                    label = { Text(if (isSignedIn) "Sign Out" else "Sign In to MyAmrita") },
+                    selected = false,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        if (!portalState.isSyncing) {
+                            if (isSignedIn) {
+                                showSignOutConfirm = true
+                            } else {
+                                portalVm.openInteractiveLogin(SyncTarget.BOTH)
+                            }
+                        }
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = if (isSignedIn) Icons.AutoMirrored.Rounded.Logout else Icons.AutoMirrored.Rounded.Login,
+                            contentDescription = null
+                        )
+                    },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
             }
         }
     ) {
@@ -451,6 +509,23 @@ private fun AllInOneAppShell(
                                     enabled = !portalState.isSyncing
                                 ) {
                                     Icon(Icons.Rounded.Refresh, contentDescription = "Refresh from MyAmrita")
+                                }
+                            }
+                            if (!showSettings) {
+                                IconButton(
+                                    onClick = {
+                                        if (isSignedIn) {
+                                            showSignOutConfirm = true
+                                        } else {
+                                            portalVm.openInteractiveLogin(SyncTarget.BOTH)
+                                        }
+                                    },
+                                    enabled = !portalState.isSyncing
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSignedIn) Icons.AutoMirrored.Rounded.Logout else Icons.AutoMirrored.Rounded.Login,
+                                        contentDescription = if (isSignedIn) "Sign out of MyAmrita" else "Sign in to MyAmrita"
+                                    )
                                 }
                             }
                         }
