@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +81,7 @@ private fun tierColor(tier: MarksTier): Color = when (tier) {
     MarksTier.NEEDS_ATTENTION -> Color(0xFFDC3545)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MarksScreen(
     state: PortalUiState,
@@ -132,8 +135,13 @@ fun MarksScreen(
     val avgCount = summary.avgCount
     val lowCount = summary.lowCount
 
+    PullToRefreshBox(
+        isRefreshing = state.isSyncing,
+        onRefresh = { vm.refreshMarks() },
+        modifier = modifier.fillMaxSize()
+    ) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -260,6 +268,7 @@ fun MarksScreen(
                 CourseMarksCard(
                     group = group,
                     expanded = group.courseCode in state.expandedCourseCodes,
+                    hasNewMarks = group.courseCode.trim().uppercase(Locale.ROOT) in state.newMarkCourseCodes,
                     onToggleExpand = { vm.toggleCourseExpanded(group.courseCode) },
                     onUpdateTargetMax = { storageKey, newMax -> vm.updateAssessmentTargetMax(storageKey, newMax) },
                     onResetCourse = { vm.resetCourseMaxMarks(group.courseCode) }
@@ -268,6 +277,7 @@ fun MarksScreen(
         }
 
         item { Spacer(Modifier.height(16.dp)) }
+    }
     }
 }
 
@@ -349,6 +359,7 @@ private fun MarksSummaryCard(
 private fun CourseMarksCard(
     group: CourseMarksGroup,
     expanded: Boolean,
+    hasNewMarks: Boolean = false,
     onToggleExpand: () -> Unit,
     onUpdateTargetMax: (storageKey: String, newMax: Double) -> Unit,
     onResetCourse: () -> Unit
@@ -372,12 +383,31 @@ private fun CourseMarksCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                    Text(
-                        text = group.courseCode,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = accent
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = group.courseCode,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = accent
+                        )
+                        if (hasNewMarks) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "NEW",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = group.courseName,
                         style = MaterialTheme.typography.titleSmall,

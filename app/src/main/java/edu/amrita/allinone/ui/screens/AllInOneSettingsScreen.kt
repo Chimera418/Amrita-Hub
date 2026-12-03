@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,13 +34,19 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -61,6 +69,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,11 +82,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import edu.amrita.allinone.engine.AppUpdateInfo
+import edu.amrita.allinone.model.AutoSyncInterval
 import edu.amrita.allinone.ui.PortalUiState
 import edu.amrita.allinone.ui.PortalViewModel
 import edu.amrita.allinone.ui.SyncTarget
 import edu.amrita.allinone.ui.theme.AppThemeStyle
 import edu.amrita.feedbackautomater.BuildConfig
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,8 +108,206 @@ fun AllInOneSettingsScreen(
     val rowColors = ListItemDefaults.colors(containerColor = Color.Transparent)
 
     var showThemeSheet by rememberSaveable { mutableStateOf(false) }
+    var showAutoSyncSheet by rememberSaveable { mutableStateOf(false) }
+    var showAlertsSheet by rememberSaveable { mutableStateOf(false) }
+    var showChangelogSheet by rememberSaveable { mutableStateOf(false) }
     var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
     var showSignOutConfirm by rememberSaveable { mutableStateOf(false) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val json = portalVm.exportBackupJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                portalVm.setBackupStatusMessage("Backup saved successfully.")
+            } catch (e: Exception) {
+                portalVm.setBackupStatusMessage("Export failed: ${e.message ?: "Unable to write file"}")
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                portalVm.importBackupJson(raw)
+            } catch (e: Exception) {
+                portalVm.setBackupStatusMessage("Import failed: ${e.message ?: "Unable to read file"}")
+            }
+        }
+    }
+
+    if (showAutoSyncSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAutoSyncSheet = false },
+            sheetState = sheetState
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = "Background Auto-Sync",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+                AutoSyncInterval.entries.forEach { option ->
+                    val selected = portalState.autoSyncInterval == option
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = option.label,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        trailingContent = {
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            else Color.Transparent
+                        ),
+                        modifier = Modifier.clickable {
+                            portalVm.setAutoSyncInterval(option)
+                            showAutoSyncSheet = false
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAlertsSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAlertsSheet = false },
+            sheetState = sheetState
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = "Alert Preferences",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+                Text(
+                    text = "Choose which background sync updates should send a notification. All alerts are opt-in.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                )
+                ListItem(
+                    headlineContent = { Text("Shortage Warning (<${portalState.minAttendancePercent}%)") },
+                    supportingContent = { Text("Alert only when a course drops below target") },
+                    trailingContent = {
+                        Switch(checked = portalState.notifyShortage, onCheckedChange = { portalVm.setNotifyShortage(it) })
+                    },
+                    colors = rowColors,
+                    modifier = Modifier.clickable { portalVm.setNotifyShortage(!portalState.notifyShortage) }
+                )
+                ListItem(
+                    headlineContent = { Text("New Marks Published") },
+                    supportingContent = { Text("Alert when new quiz or exam scores appear") },
+                    trailingContent = {
+                        Switch(checked = portalState.notifyNewMarks, onCheckedChange = { portalVm.setNotifyNewMarks(it) })
+                    },
+                    colors = rowColors,
+                    modifier = Modifier.clickable { portalVm.setNotifyNewMarks(!portalState.notifyNewMarks) }
+                )
+                ListItem(
+                    headlineContent = { Text("General Attendance Updates") },
+                    supportingContent = { Text("Alert whenever any class count changes") },
+                    trailingContent = {
+                        Switch(checked = portalState.notifyAttendanceUpdates, onCheckedChange = { portalVm.setNotifyAttendanceUpdates(it) })
+                    },
+                    colors = rowColors,
+                    modifier = Modifier.clickable { portalVm.setNotifyAttendanceUpdates(!portalState.notifyAttendanceUpdates) }
+                )
+            }
+        }
+    }
+
+    if (showChangelogSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val fmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
+        ModalBottomSheet(
+            onDismissRequest = { showChangelogSheet = false },
+            sheetState = sheetState
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "What Changed",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (portalState.syncChangelog.isNotEmpty()) {
+                        TextButton(onClick = { portalVm.clearSyncChangelog() }) {
+                            Text("Clear")
+                        }
+                    }
+                }
+                if (portalState.syncChangelog.isEmpty()) {
+                    Text(
+                        text = "No recent portal changes recorded yet. Updates detected during silent or manual syncs will appear here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                    )
+                } else {
+                    portalState.syncChangelog.forEach { entry ->
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = entry.title,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (entry.category == "shortage") MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            supportingContent = { Text(entry.detail) },
+                            trailingContent = {
+                                if (entry.timestampMs > 0L) {
+                                    Text(
+                                        text = fmt.format(Date(entry.timestampMs)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            colors = rowColors
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     if (showThemeSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -375,6 +585,109 @@ fun AllInOneSettingsScreen(
             },
             colors = rowColors,
             modifier = Modifier.clickable { portalVm.setAmoledBlack(!portalState.amoledBlack) }
+        )
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+        // ---- SYNC & ALERTS ----
+        SettingsSectionHeader("Sync & Alerts")
+
+        ListItem(
+            leadingContent = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
+            headlineContent = { Text("Background Auto-Sync") },
+            supportingContent = { Text(portalState.autoSyncInterval.label) },
+            colors = rowColors,
+            modifier = Modifier.clickable { showAutoSyncSheet = true }
+        )
+
+        if (portalState.autoSyncInterval != AutoSyncInterval.OFF) {
+            ListItem(
+                leadingContent = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
+                headlineContent = { Text("College Hours Only") },
+                supportingContent = { Text("Weekdays 8:00 AM – 6:00 PM only") },
+                trailingContent = {
+                    Switch(
+                        checked = portalState.autoSyncCollegeHoursOnly,
+                        onCheckedChange = { portalVm.setAutoSyncCollegeHoursOnly(it) }
+                    )
+                },
+                colors = rowColors,
+                modifier = Modifier.clickable { portalVm.setAutoSyncCollegeHoursOnly(!portalState.autoSyncCollegeHoursOnly) }
+            )
+
+            ListItem(
+                leadingContent = { Icon(Icons.Rounded.Wifi, contentDescription = null) },
+                headlineContent = { Text("Wi-Fi Only") },
+                supportingContent = { Text("Skip background sync on mobile data") },
+                trailingContent = {
+                    Switch(
+                        checked = portalState.autoSyncWifiOnly,
+                        onCheckedChange = { portalVm.setAutoSyncWifiOnly(it) }
+                    )
+                },
+                colors = rowColors,
+                modifier = Modifier.clickable { portalVm.setAutoSyncWifiOnly(!portalState.autoSyncWifiOnly) }
+            )
+        }
+
+        val enabledAlerts = buildList {
+            if (portalState.notifyShortage) add("Shortage")
+            if (portalState.notifyNewMarks) add("Marks")
+            if (portalState.notifyAttendanceUpdates) add("Attendance")
+        }
+        ListItem(
+            leadingContent = { Icon(Icons.Rounded.NotificationsNone, contentDescription = null) },
+            headlineContent = { Text("Notifications") },
+            supportingContent = {
+                Text(if (enabledAlerts.isEmpty()) "All off (quiet)" else enabledAlerts.joinToString(", "))
+            },
+            colors = rowColors,
+            modifier = Modifier.clickable { showAlertsSheet = true }
+        )
+
+        ListItem(
+            leadingContent = { Icon(Icons.Rounded.History, contentDescription = null) },
+            headlineContent = { Text("What Changed") },
+            supportingContent = {
+                Text(
+                    if (portalState.syncChangelog.isEmpty()) "No recent changes logged"
+                    else "${portalState.syncChangelog.size} recent update(s)"
+                )
+            },
+            colors = rowColors,
+            modifier = Modifier.clickable { showChangelogSheet = true }
+        )
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+        // ---- DATA & BACKUP ----
+        SettingsSectionHeader("Backup & Restore")
+
+        ListItem(
+            leadingContent = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
+            headlineContent = { Text("Export Backup (JSON)") },
+            supportingContent = { Text("Save GPA credits, grades, custom courses & mark weights") },
+            colors = rowColors,
+            modifier = Modifier.clickable {
+                exportBackupLauncher.launch("Amrita-Hub-Backup.json")
+            }
+        )
+
+        ListItem(
+            leadingContent = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+            headlineContent = { Text("Import Backup (JSON)") },
+            supportingContent = {
+                Text(
+                    text = portalState.backupStatusMessage ?: "Restore settings and GPA/marks customizations",
+                    color = if (portalState.backupStatusMessage?.startsWith("Import failed") == true ||
+                        portalState.backupStatusMessage?.startsWith("Export failed") == true
+                    ) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            colors = rowColors,
+            modifier = Modifier.clickable {
+                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }
         )
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

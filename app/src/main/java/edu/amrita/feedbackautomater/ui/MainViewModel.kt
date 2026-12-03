@@ -117,6 +117,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(multiTabIndex = index.coerceIn(0, 1)) }
     }
 
+    fun prefillRollIfEmpty(roll: String) {
+        val clean = roll.trim()
+        if (clean.isEmpty()) return
+        val current = _uiState.value
+        if (current.emailOrUsername.isNotBlank() || current.isRunning) return
+        val formatted = if (current.mode == FeedbackMode.VIDYA) normalizeVidyaRoll(clean) else clean
+        prefs.lastEmailOrRoll = formatted
+        _uiState.update { it.copy(emailOrUsername = formatted) }
+    }
+
     fun updateSingleCredentials(email: String? = null, password: String? = null, rating: RatingScheme? = null) {
         // Pasting an Amrita email into the AmritaVidya field keeps just the roll number
         val cleanedEmail = if (email != null && _uiState.value.mode == FeedbackMode.VIDYA) {

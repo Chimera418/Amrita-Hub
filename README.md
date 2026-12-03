@@ -13,7 +13,7 @@
 
 <br />
 
-### [**Download Latest Signed APK (v1.2.3)**](https://github.com/Chimera418/Amrita-Hub/releases/latest)
+### [**Download Latest Signed APK (v1.3.0)**](https://github.com/Chimera418/Amrita-Hub/releases/latest)
 
 </div>
 
@@ -61,7 +61,7 @@
 
 ## Installation (Android)
 
-1. Go to the [**Releases page**](https://github.com/Chimera418/Amrita-Hub/releases/latest) and download **`Amrita-Hub-v1.2.3.apk`** (~2.5 MB, universal APK for all Android 8.0+ devices).
+1. Go to the [**Releases page**](https://github.com/Chimera418/Amrita-Hub/releases/latest) and download **`Amrita-Hub-v1.3.0.apk`** (~2.6 MB, universal APK for all Android 8.0+ devices).
 2. Open the downloaded `.apk` on your phone (if prompted, allow **Install unknown apps** for your browser/file manager).
 3. Launch **Amrita Hub**, tap **Fetch Attendance** or **Sign In**, complete Microsoft SSO + MFA once, and the app will automatically capture your attendance & marks across all semesters and return to the dashboard.
 

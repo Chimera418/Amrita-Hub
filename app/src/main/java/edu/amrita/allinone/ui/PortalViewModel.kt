@@ -12,15 +12,23 @@ import edu.amrita.allinone.engine.StudentProfile
 import edu.amrita.allinone.engine.UpdateCheckOutcome
 import edu.amrita.allinone.model.AcademicTermOption
 import edu.amrita.allinone.model.AmritaGrade
+import edu.amrita.allinone.model.AttendanceCourseDiff
 import edu.amrita.allinone.model.AttendanceStatus
 import edu.amrita.allinone.model.AttendanceSubject
+import edu.amrita.allinone.model.AutoSyncInterval
 import edu.amrita.allinone.model.CourseMarksGroup
 import edu.amrita.allinone.model.CustomGpaCourse
 import edu.amrita.allinone.model.MarksTier
 import edu.amrita.allinone.model.RawMarkRow
+import edu.amrita.allinone.model.SyncChangeEntry
 import edu.amrita.allinone.model.buildCourseMarksGroups
+import edu.amrita.allinone.model.computeAttendanceDiffs
+import edu.amrita.allinone.model.computeNewMarkDiffs
+import edu.amrita.allinone.model.formatMarksNumber
+import edu.amrita.allinone.service.PortalSyncScheduler
 import edu.amrita.allinone.ui.theme.AppThemeStyle
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import edu.amrita.feedbackautomater.data.PrefsManager
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +91,19 @@ data class PortalUiState(
     val updateTotalBytes: Long = 0L,
     val downloadedUpdatePath: String? = null,
     val updateDownloadError: String? = null,
-    val updateNeedsInstallPermission: Boolean = false
+    val updateNeedsInstallPermission: Boolean = false,
+    // Auto-Sync, Diffs & Changelog
+    val autoSyncInterval: AutoSyncInterval = AutoSyncInterval.OFF,
+    val autoSyncCollegeHoursOnly: Boolean = true,
+    val autoSyncWifiOnly: Boolean = false,
+    val notifyShortage: Boolean = false,
+    val notifyNewMarks: Boolean = false,
+    val notifyAttendanceUpdates: Boolean = false,
+    val attendanceDiffsByKey: Map<String, AttendanceCourseDiff> = emptyMap(),
+    val newMarkCourseCodes: Set<String> = emptySet(),
+    val syncChangelog: List<SyncChangeEntry> = emptyList(),
+    // Backup & Restore status
+    val backupStatusMessage: String? = null
 )
 
 class PortalViewModel(application: Application) : AndroidViewModel(application) {
@@ -97,6 +117,8 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         checkForAppUpdate(silent = true)
+        PortalSyncScheduler.reschedule(application.applicationContext, prefs)
+        silentRefreshIfStale()
     }
 
     private fun loadInitialState(): PortalUiState {
@@ -158,7 +180,14 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             gpaGradesByTerm = prefs.loadGpaGradesByTerm(),
             gpaCustomCoursesByTerm = prefs.loadGpaCustomCoursesByTerm(),
             gpaPreviousCgpa = prefs.gpaPreviousCgpa,
-            gpaPreviousCredits = prefs.gpaPreviousCredits
+            gpaPreviousCredits = prefs.gpaPreviousCredits,
+            autoSyncInterval = AutoSyncInterval.fromKey(prefs.autoSyncIntervalKey),
+            autoSyncCollegeHoursOnly = prefs.autoSyncCollegeHoursOnly,
+            autoSyncWifiOnly = prefs.autoSyncWifiOnly,
+            notifyShortage = prefs.notifyShortage,
+            notifyNewMarks = prefs.notifyNewMarks,
+            notifyAttendanceUpdates = prefs.notifyAttendanceUpdates,
+            syncChangelog = prefs.loadSyncChangelog()
         )
     }
 
@@ -178,6 +207,204 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     fun setAmoledBlack(enabled: Boolean) {
         prefs.amoledBlack = enabled
         _uiState.update { it.copy(amoledBlack = enabled) }
+    }
+
+    // ---- Auto-Sync, Notifications, Changelog & Backup ----
+
+    fun setAutoSyncInterval(interval: AutoSyncInterval) {
+        prefs.autoSyncIntervalKey = interval.storageKey
+        PortalSyncScheduler.reschedule(getApplication<Application>().applicationContext, prefs)
+        _uiState.update { it.copy(autoSyncInterval = interval) }
+    }
+
+    fun setAutoSyncCollegeHoursOnly(enabled: Boolean) {
+        prefs.autoSyncCollegeHoursOnly = enabled
+        PortalSyncScheduler.reschedule(getApplication<Application>().applicationContext, prefs)
+        _uiState.update { it.copy(autoSyncCollegeHoursOnly = enabled) }
+    }
+
+    fun setAutoSyncWifiOnly(enabled: Boolean) {
+        prefs.autoSyncWifiOnly = enabled
+        PortalSyncScheduler.reschedule(getApplication<Application>().applicationContext, prefs)
+        _uiState.update { it.copy(autoSyncWifiOnly = enabled) }
+    }
+
+    fun setNotifyShortage(enabled: Boolean) {
+        prefs.notifyShortage = enabled
+        _uiState.update { it.copy(notifyShortage = enabled) }
+    }
+
+    fun setNotifyNewMarks(enabled: Boolean) {
+        prefs.notifyNewMarks = enabled
+        _uiState.update { it.copy(notifyNewMarks = enabled) }
+    }
+
+    fun setNotifyAttendanceUpdates(enabled: Boolean) {
+        prefs.notifyAttendanceUpdates = enabled
+        _uiState.update { it.copy(notifyAttendanceUpdates = enabled) }
+    }
+
+    fun clearSyncChangelog() {
+        prefs.clearSyncChangelog()
+        _uiState.update {
+            it.copy(
+                syncChangelog = emptyList(),
+                attendanceDiffsByKey = emptyMap(),
+                newMarkCourseCodes = emptySet()
+            )
+        }
+    }
+
+    fun exportBackupJson(): String = prefs.exportBackupJson()
+
+    fun setBackupStatusMessage(msg: String?) {
+        _uiState.update { it.copy(backupStatusMessage = msg) }
+    }
+
+    fun importBackupJson(rawJson: String) {
+        val result = prefs.importBackupJson(rawJson)
+        if (result.isSuccess) {
+            PortalSyncScheduler.reschedule(getApplication<Application>().applicationContext, prefs)
+            val refreshed = loadInitialState()
+            _uiState.update { current ->
+                current.copy(
+                    minAttendancePercent = refreshed.minAttendancePercent,
+                    includeMedical = refreshed.includeMedical,
+                    themeStyle = refreshed.themeStyle,
+                    amoledBlack = refreshed.amoledBlack,
+                    courseMarksGroups = refreshed.courseMarksGroups,
+                    gpaCourseCredits = refreshed.gpaCourseCredits,
+                    gpaGradesByTerm = refreshed.gpaGradesByTerm,
+                    gpaCustomCoursesByTerm = refreshed.gpaCustomCoursesByTerm,
+                    gpaPreviousCgpa = refreshed.gpaPreviousCgpa,
+                    gpaPreviousCredits = refreshed.gpaPreviousCredits,
+                    autoSyncInterval = refreshed.autoSyncInterval,
+                    autoSyncCollegeHoursOnly = refreshed.autoSyncCollegeHoursOnly,
+                    autoSyncWifiOnly = refreshed.autoSyncWifiOnly,
+                    notifyShortage = refreshed.notifyShortage,
+                    notifyNewMarks = refreshed.notifyNewMarks,
+                    notifyAttendanceUpdates = refreshed.notifyAttendanceUpdates,
+                    backupStatusMessage = result.getOrNull()
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(backupStatusMessage = "Import failed: ${result.exceptionOrNull()?.message ?: "Invalid file"}")
+            }
+        }
+    }
+
+    /** Quietly refreshes in the background on app open if already signed in and cache is older than 20 minutes. */
+    fun silentRefreshIfStale() {
+        val state = _uiState.value
+        if (state.isSyncing) return
+        val hasSessionData = state.attendanceSubjects.isNotEmpty() || state.rawMarkRows.isNotEmpty() || state.studentRoll.isNotBlank()
+        if (!hasSessionData) return
+        val lastSync = maxOf(state.lastAttendanceSyncMs, state.lastMarksSyncMs)
+        val staleMs = 20L * 60L * 1000L
+        if (System.currentTimeMillis() - lastSync < staleMs) return
+
+        viewModelScope.launch {
+            val pair = engine.tryFetchBothSilent(
+                attendanceTermId = _uiState.value.selectedAttendanceTermId.ifBlank { null },
+                marksTermId = _uiState.value.selectedMarksTermId.takeIf { it != "default" }
+            ) ?: return@launch
+
+            val (att, marks) = pair
+            val now = System.currentTimeMillis()
+            saveStudent(
+                StudentProfile(
+                    name = att.student.name.ifBlank { marks.student.name },
+                    roll = att.student.roll.ifBlank { marks.student.roll }
+                )
+            )
+            val prevAtt = _uiState.value.attendanceByTerm[att.activeTermId] ?: _uiState.value.attendanceSubjects
+            val prevMarks = _uiState.value.marksByTerm[marks.activeTermId] ?: _uiState.value.rawMarkRows
+            val (attDiffMap, newMarkCodes, updatedChangelog) = recordSyncDiffs(
+                prevAtt = prevAtt,
+                newAtt = att.subjects,
+                prevMarks = prevMarks,
+                newMarks = marks.rows,
+                nowMs = now
+            )
+
+            val mergedAttByTerm = _uiState.value.attendanceByTerm.toMutableMap().apply {
+                putAll(att.byTerm)
+                if (att.activeTermId.isNotBlank()) put(att.activeTermId, att.subjects)
+            }
+            val mergedMarksByTerm = _uiState.value.marksByTerm.toMutableMap().apply {
+                putAll(marks.byTerm)
+                if (marks.activeTermId.isNotBlank()) put(marks.activeTermId, marks.rows)
+            }
+
+            withContext(Dispatchers.IO) {
+                prefs.saveAttendanceCache(att.subjects, att.terms, mergedAttByTerm)
+                prefs.lastAttendanceSyncMs = now
+                if (att.activeTermId.isNotBlank()) prefs.lastAttendanceTermId = att.activeTermId
+                prefs.saveMarksCache(marks.rows, marks.terms, mergedMarksByTerm)
+                prefs.lastMarksSyncMs = now
+                if (marks.activeTermId.isNotBlank()) prefs.lastMarksTermId = marks.activeTermId
+            }
+
+            val groups = buildCourseMarksGroups(marks.rows, marks.activeTermId) { key ->
+                prefs.getCustomMaxMark(key)
+            }
+
+            _uiState.update {
+                it.copy(
+                    attendanceSubjects = att.subjects,
+                    attendanceByTerm = mergedAttByTerm,
+                    attendanceTerms = att.terms,
+                    selectedAttendanceTermId = att.activeTermId.ifBlank { it.selectedAttendanceTermId },
+                    lastAttendanceSyncMs = now,
+                    rawMarkRows = marks.rows,
+                    marksByTerm = mergedMarksByTerm,
+                    courseMarksGroups = groups,
+                    marksTerms = marks.terms,
+                    selectedMarksTermId = marks.activeTermId,
+                    lastMarksSyncMs = now,
+                    attendanceDiffsByKey = if (attDiffMap.isNotEmpty()) attDiffMap else it.attendanceDiffsByKey,
+                    newMarkCourseCodes = if (newMarkCodes.isNotEmpty()) newMarkCodes else it.newMarkCourseCodes,
+                    syncChangelog = updatedChangelog
+                )
+            }
+        }
+    }
+
+    private fun recordSyncDiffs(
+        prevAtt: List<AttendanceSubject>,
+        newAtt: List<AttendanceSubject>,
+        prevMarks: List<RawMarkRow>,
+        newMarks: List<RawMarkRow>,
+        nowMs: Long
+    ): Triple<Map<String, AttendanceCourseDiff>, Set<String>, List<SyncChangeEntry>> {
+        val state = _uiState.value
+        val attDiffs = computeAttendanceDiffs(prevAtt, newAtt, state.minAttendancePercent, state.includeMedical)
+        val markDiffs = computeNewMarkDiffs(prevMarks, newMarks)
+        val entries = mutableListOf<SyncChangeEntry>()
+
+        attDiffs.forEach { d ->
+            val pct = String.format(Locale.US, "%.1f%%", d.newPercent)
+            entries += SyncChangeEntry(
+                timestampMs = nowMs,
+                category = if (d.droppedBelowTarget) "shortage" else "attendance",
+                title = d.courseCode.ifBlank { d.courseName },
+                detail = "${d.summaryBadge} ($pct)"
+            )
+        }
+        markDiffs.forEach { m ->
+            entries += SyncChangeEntry(
+                timestampMs = nowMs,
+                category = "marks",
+                title = m.courseCode.ifBlank { m.courseName },
+                detail = "${m.label}: ${formatMarksNumber(m.obtained)}/${formatMarksNumber(m.maxMarks)}"
+            )
+        }
+
+        val updatedLog = if (entries.isNotEmpty()) prefs.appendSyncChangelog(entries) else prefs.loadSyncChangelog()
+        val diffMap = attDiffs.associateBy { it.courseKey }
+        val markCodes = markDiffs.map { it.courseCode.trim().uppercase(Locale.ROOT) }.filter { it.isNotBlank() }.toSet()
+        return Triple(diffMap, markCodes, updatedLog)
     }
 
     // ---- GPA Calculator controls ----
@@ -562,6 +789,14 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val activeId = targetTerm?.takeIf { mergedByTerm.containsKey(it) } ?: result.activeTermId
                 val activeSubjects = mergedByTerm[activeId] ?: result.subjects
+                val prevSubjects = _uiState.value.attendanceByTerm[activeId] ?: _uiState.value.attendanceSubjects
+                val (attDiffMap, _, updatedChangelog) = recordSyncDiffs(
+                    prevAtt = prevSubjects,
+                    newAtt = activeSubjects,
+                    prevMarks = emptyList(),
+                    newMarks = emptyList(),
+                    nowMs = now
+                )
 
                 withContext(Dispatchers.IO) {
                     prefs.saveAttendanceCache(activeSubjects, result.terms, mergedByTerm)
@@ -578,6 +813,8 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                         attendanceTerms = result.terms,
                         selectedAttendanceTermId = activeId,
                         lastAttendanceSyncMs = now,
+                        attendanceDiffsByKey = attDiffMap,
+                        syncChangelog = updatedChangelog,
                         errorMessage = if (activeSubjects.isEmpty()) "No attendance records found for this term." else null
                     )
                 }
@@ -622,6 +859,14 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val activeId = targetTerm?.takeIf { mergedByTerm.containsKey(it) } ?: result.activeTermId
                 val activeRows = mergedByTerm[activeId] ?: result.rows
+                val prevRows = _uiState.value.marksByTerm[activeId] ?: _uiState.value.rawMarkRows
+                val (_, newMarkCodes, updatedChangelog) = recordSyncDiffs(
+                    prevAtt = emptyList(),
+                    newAtt = emptyList(),
+                    prevMarks = prevRows,
+                    newMarks = activeRows,
+                    nowMs = now
+                )
 
                 withContext(Dispatchers.IO) {
                     prefs.saveMarksCache(activeRows, result.terms, mergedByTerm)
@@ -642,6 +887,8 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                         marksTerms = result.terms,
                         selectedMarksTermId = activeId,
                         lastMarksSyncMs = now,
+                        newMarkCourseCodes = newMarkCodes,
+                        syncChangelog = updatedChangelog,
                         errorMessage = if (activeRows.isEmpty()) "No marks found for this term." else null
                     )
                 }
@@ -694,6 +941,16 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     if (marks.activeTermId.isNotBlank()) put(marks.activeTermId, marks.rows)
                 }
 
+                val prevAtt = _uiState.value.attendanceByTerm[att.activeTermId] ?: _uiState.value.attendanceSubjects
+                val prevMarks = _uiState.value.marksByTerm[marks.activeTermId] ?: _uiState.value.rawMarkRows
+                val (attDiffMap, newMarkCodes, updatedChangelog) = recordSyncDiffs(
+                    prevAtt = prevAtt,
+                    newAtt = att.subjects,
+                    prevMarks = prevMarks,
+                    newMarks = marks.rows,
+                    nowMs = now
+                )
+
                 withContext(Dispatchers.IO) {
                     prefs.saveAttendanceCache(att.subjects, att.terms, mergedAttByTerm)
                     prefs.lastAttendanceSyncMs = now
@@ -722,7 +979,10 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                         courseMarksGroups = groups,
                         marksTerms = marks.terms,
                         selectedMarksTermId = marks.activeTermId,
-                        lastMarksSyncMs = now
+                        lastMarksSyncMs = now,
+                        attendanceDiffsByKey = attDiffMap,
+                        newMarkCourseCodes = newMarkCodes,
+                        syncChangelog = updatedChangelog
                     )
                 }
             } catch (_: PortalAuthRequiredException) {

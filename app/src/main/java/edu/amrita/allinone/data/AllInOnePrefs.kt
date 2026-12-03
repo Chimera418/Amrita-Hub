@@ -4,8 +4,10 @@ import android.content.Context
 import edu.amrita.allinone.model.AcademicTermOption
 import edu.amrita.allinone.model.AmritaGrade
 import edu.amrita.allinone.model.AttendanceSubject
+import edu.amrita.allinone.model.AutoSyncInterval
 import edu.amrita.allinone.model.CustomGpaCourse
 import edu.amrita.allinone.model.RawMarkRow
+import edu.amrita.allinone.model.SyncChangeEntry
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -81,6 +83,30 @@ class AllInOnePrefs(context: Context) {
     var gpaPreviousCredits: String
         get() = prefs.getString(KEY_GPA_PREV_CREDITS, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_GPA_PREV_CREDITS, value).apply()
+
+    var autoSyncIntervalKey: String
+        get() = prefs.getString(KEY_AUTO_SYNC_INTERVAL, AutoSyncInterval.OFF.storageKey).orEmpty()
+        set(value) = prefs.edit().putString(KEY_AUTO_SYNC_INTERVAL, value).apply()
+
+    var autoSyncCollegeHoursOnly: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SYNC_COLLEGE_HOURS, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SYNC_COLLEGE_HOURS, value).apply()
+
+    var autoSyncWifiOnly: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SYNC_WIFI_ONLY, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SYNC_WIFI_ONLY, value).apply()
+
+    var notifyShortage: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFY_SHORTAGE, false)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_SHORTAGE, value).apply()
+
+    var notifyNewMarks: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFY_NEW_MARKS, false)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_NEW_MARKS, value).apply()
+
+    var notifyAttendanceUpdates: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFY_ATTENDANCE_UPDATES, false)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_ATTENDANCE_UPDATES, value).apply()
 
     var expandedCourseCodes: Set<String>
         get() = prefs.getStringSet(KEY_EXPANDED_COURSES, emptySet())?.toSet() ?: emptySet()
@@ -442,6 +468,161 @@ class AllInOnePrefs(context: Context) {
         return out
     }
 
+    fun loadSyncChangelog(): List<SyncChangeEntry> {
+        val raw = prefs.getString(KEY_SYNC_CHANGELOG_JSON, null) ?: return emptyList()
+        val out = mutableListOf<SyncChangeEntry>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                out.add(
+                    SyncChangeEntry(
+                        timestampMs = o.optLong("timestampMs", 0L),
+                        category = o.optString("category", "attendance"),
+                        title = o.optString("title"),
+                        detail = o.optString("detail")
+                    )
+                )
+            }
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return out
+    }
+
+    fun appendSyncChangelog(newEntries: List<SyncChangeEntry>): List<SyncChangeEntry> {
+        if (newEntries.isEmpty()) return loadSyncChangelog()
+        val combined = (newEntries + loadSyncChangelog()).take(40)
+        val arr = JSONArray()
+        combined.forEach { e ->
+            arr.put(
+                JSONObject().apply {
+                    put("timestampMs", e.timestampMs)
+                    put("category", e.category)
+                    put("title", e.title)
+                    put("detail", e.detail)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_SYNC_CHANGELOG_JSON, arr.toString()).apply()
+        return combined
+    }
+
+    fun clearSyncChangelog() {
+        prefs.edit().remove(KEY_SYNC_CHANGELOG_JSON).apply()
+    }
+
+    /** Exports local user customizations (GPA credits/grades/custom courses, custom max marks, preferences). Never includes passwords or cookies. */
+    fun exportBackupJson(): String {
+        val customMaxObj = JSONObject()
+        maxMarksPrefs.all.forEach { (k, v) ->
+            if (v is String && v.toDoubleOrNull() != null) {
+                customMaxObj.put(k, v)
+            }
+        }
+        val root = JSONObject().apply {
+            put("schemaVersion", 1)
+            put("exportedAtMs", System.currentTimeMillis())
+            put("minAttendancePercent", minAttendancePercent)
+            put("includeMedicalLeave", includeMedicalLeave)
+            put("appThemeKey", appThemeKey)
+            put("amoledBlack", amoledBlack)
+            put("autoSyncIntervalKey", autoSyncIntervalKey)
+            put("autoSyncCollegeHoursOnly", autoSyncCollegeHoursOnly)
+            put("autoSyncWifiOnly", autoSyncWifiOnly)
+            put("notifyShortage", notifyShortage)
+            put("notifyNewMarks", notifyNewMarks)
+            put("notifyAttendanceUpdates", notifyAttendanceUpdates)
+            put("gpaPreviousCgpa", gpaPreviousCgpa)
+            put("gpaPreviousCredits", gpaPreviousCredits)
+            put("gpaCreditsJson", prefs.getString(KEY_GPA_CREDITS_JSON, "{}") ?: "{}")
+            put("gpaGradesByTermJson", prefs.getString(KEY_GPA_GRADES_BY_TERM_JSON, "{}") ?: "{}")
+            put("gpaCustomCoursesJson", prefs.getString(KEY_GPA_CUSTOM_COURSES_JSON, "{}") ?: "{}")
+            put("customMaxMarks", customMaxObj)
+        }
+        return root.toString(2)
+    }
+
+    /** Restores local user customizations from an exported backup JSON string. */
+    fun importBackupJson(rawJson: String): Result<String> {
+        return try {
+            val root = JSONObject(rawJson)
+            if (!root.has("schemaVersion")) {
+                return Result.failure(IllegalArgumentException("Not a valid Amrita Hub backup file."))
+            }
+            val editor = prefs.edit()
+            if (root.has("minAttendancePercent")) {
+                editor.putInt(KEY_MIN_ATTENDANCE, root.optInt("minAttendancePercent", 75).coerceIn(50, 99))
+            }
+            if (root.has("includeMedicalLeave")) {
+                editor.putBoolean(KEY_INCLUDE_MEDICAL, root.optBoolean("includeMedicalLeave", false))
+            }
+            if (root.has("appThemeKey")) {
+                editor.putString(KEY_APP_THEME, root.optString("appThemeKey", "miku").ifBlank { "miku" })
+            }
+            if (root.has("amoledBlack")) {
+                editor.putBoolean(KEY_AMOLED_BLACK, root.optBoolean("amoledBlack", false))
+            }
+            if (root.has("autoSyncIntervalKey")) {
+                editor.putString(KEY_AUTO_SYNC_INTERVAL, root.optString("autoSyncIntervalKey", AutoSyncInterval.OFF.storageKey))
+            }
+            if (root.has("autoSyncCollegeHoursOnly")) {
+                editor.putBoolean(KEY_AUTO_SYNC_COLLEGE_HOURS, root.optBoolean("autoSyncCollegeHoursOnly", true))
+            }
+            if (root.has("autoSyncWifiOnly")) {
+                editor.putBoolean(KEY_AUTO_SYNC_WIFI_ONLY, root.optBoolean("autoSyncWifiOnly", false))
+            }
+            if (root.has("notifyShortage")) {
+                editor.putBoolean(KEY_NOTIFY_SHORTAGE, root.optBoolean("notifyShortage", false))
+            }
+            if (root.has("notifyNewMarks")) {
+                editor.putBoolean(KEY_NOTIFY_NEW_MARKS, root.optBoolean("notifyNewMarks", false))
+            }
+            if (root.has("notifyAttendanceUpdates")) {
+                editor.putBoolean(KEY_NOTIFY_ATTENDANCE_UPDATES, root.optBoolean("notifyAttendanceUpdates", false))
+            }
+            if (root.has("gpaPreviousCgpa")) {
+                editor.putString(KEY_GPA_PREV_CGPA, root.optString("gpaPreviousCgpa", ""))
+            }
+            if (root.has("gpaPreviousCredits")) {
+                editor.putString(KEY_GPA_PREV_CREDITS, root.optString("gpaPreviousCredits", ""))
+            }
+            root.optString("gpaCreditsJson").takeIf { it.isNotBlank() }?.let {
+                JSONObject(it) // validate JSON
+                editor.putString(KEY_GPA_CREDITS_JSON, it)
+            }
+            root.optString("gpaGradesByTermJson").takeIf { it.isNotBlank() }?.let {
+                JSONObject(it)
+                editor.putString(KEY_GPA_GRADES_BY_TERM_JSON, it)
+            }
+            root.optString("gpaCustomCoursesJson").takeIf { it.isNotBlank() }?.let {
+                JSONObject(it)
+                editor.putString(KEY_GPA_CUSTOM_COURSES_JSON, it)
+            }
+            editor.apply()
+
+            var restoredMaxCount = 0
+            val maxObj = root.optJSONObject("customMaxMarks")
+            if (maxObj != null) {
+                val maxEditor = maxMarksPrefs.edit().clear()
+                val keys = maxObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = maxObj.optString(k)
+                    if (v.toDoubleOrNull()?.let { it.isFinite() && it > 0.0 } == true) {
+                        maxEditor.putString(k, v)
+                        restoredMaxCount++
+                    }
+                }
+                maxEditor.apply()
+            }
+            val creditsCount = loadGpaCourseCredits().size
+            Result.success("Restored backup ($creditsCount course credits, $restoredMaxCount mark weights).")
+        } catch (e: Exception) {
+            Result.failure(IllegalArgumentException(e.message ?: "Invalid backup JSON."))
+        }
+    }
+
     companion object {
         private const val KEY_MIN_ATTENDANCE = "min_attendance_pct"
         private const val KEY_INCLUDE_MEDICAL = "include_medical_leave"
@@ -467,5 +648,12 @@ class AllInOnePrefs(context: Context) {
         private const val KEY_GPA_CREDITS_JSON = "gpa_credits_json"
         private const val KEY_GPA_GRADES_BY_TERM_JSON = "gpa_grades_by_term_json"
         private const val KEY_GPA_CUSTOM_COURSES_JSON = "gpa_custom_courses_json"
+        private const val KEY_AUTO_SYNC_INTERVAL = "auto_sync_interval_key"
+        private const val KEY_AUTO_SYNC_COLLEGE_HOURS = "auto_sync_college_hours"
+        private const val KEY_AUTO_SYNC_WIFI_ONLY = "auto_sync_wifi_only"
+        private const val KEY_NOTIFY_SHORTAGE = "notify_shortage"
+        private const val KEY_NOTIFY_NEW_MARKS = "notify_new_marks"
+        private const val KEY_NOTIFY_ATTENDANCE_UPDATES = "notify_attendance_updates"
+        private const val KEY_SYNC_CHANGELOG_JSON = "sync_changelog_json"
     }
 }

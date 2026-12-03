@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Queue
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -60,6 +61,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -67,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -142,11 +145,30 @@ private fun AllInOneAppShell(
 
     val selectedIndex = portalState.selectedTabIndex.coerceIn(0, MainDestination.entries.lastIndex)
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
     var showSignOutConfirm by rememberSaveable { mutableStateOf(false) }
     var dismissUpdateStrip by rememberSaveable { mutableStateOf(false) }
     var feedbackSubTab by rememberSaveable { mutableIntStateOf(0) }
     val destination = MainDestination.entries[selectedIndex]
     val context = LocalContext.current
+
+    // Auto-fill fetched student roll number into Feedback Automater if empty
+    LaunchedEffect(portalState.studentRoll) {
+        if (portalState.studentRoll.isNotBlank()) {
+            feedbackVm.prefillRollIfEmpty(portalState.studentRoll)
+        }
+    }
+
+    // Close search when leaving Attendance/Marks
+    LaunchedEffect(destination, showSettings) {
+        if (showSettings || (destination != MainDestination.ATTENDANCE && destination != MainDestination.MARKS)) {
+            if (showSearch) {
+                showSearch = false
+                portalVm.setAttendanceSearch("")
+                portalVm.setMarksSearch("")
+            }
+        }
+    }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -154,7 +176,12 @@ private fun AllInOneAppShell(
     BackHandler(enabled = drawerState.isOpen) {
         scope.launch { drawerState.close() }
     }
-    BackHandler(enabled = !drawerState.isOpen && showSettings) {
+    BackHandler(enabled = !drawerState.isOpen && showSearch) {
+        showSearch = false
+        portalVm.setAttendanceSearch("")
+        portalVm.setMarksSearch("")
+    }
+    BackHandler(enabled = !drawerState.isOpen && !showSearch && showSettings) {
         showSettings = false
     }
 
@@ -410,6 +437,22 @@ private fun AllInOneAppShell(
                             if (!showSettings && (destination == MainDestination.ATTENDANCE || destination == MainDestination.MARKS)) {
                                 IconButton(
                                     onClick = {
+                                        if (showSearch) {
+                                            showSearch = false
+                                            portalVm.setAttendanceSearch("")
+                                            portalVm.setMarksSearch("")
+                                        } else {
+                                            showSearch = true
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (showSearch) Icons.Rounded.Close else Icons.Rounded.Search,
+                                        contentDescription = if (showSearch) "Close search" else "Search courses"
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
                                         if (destination == MainDestination.ATTENDANCE) {
                                             portalVm.refreshAttendance()
                                         } else {
@@ -440,6 +483,37 @@ private fun AllInOneAppShell(
                             }
                         }
                     )
+                    if (showSearch && !showSettings && (destination == MainDestination.ATTENDANCE || destination == MainDestination.MARKS)) {
+                        val query = if (destination == MainDestination.ATTENDANCE) portalState.attendanceSearch else portalState.marksSearch
+                        val placeholderText = if (destination == MainDestination.ATTENDANCE) "Search course, code, or faculty…" else "Search course or code…"
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { next ->
+                                if (destination == MainDestination.ATTENDANCE) {
+                                    portalVm.setAttendanceSearch(next)
+                                } else {
+                                    portalVm.setMarksSearch(next)
+                                }
+                            },
+                            placeholder = { Text(placeholderText) },
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = if (query.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = {
+                                        if (destination == MainDestination.ATTENDANCE) portalVm.setAttendanceSearch("")
+                                        else portalVm.setMarksSearch("")
+                                    }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            } else null,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    }
                     if (showProgress) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else {

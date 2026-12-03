@@ -55,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,10 +71,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import edu.amrita.allinone.model.AcademicTermOption
+import edu.amrita.allinone.model.AttendanceCourseDiff
 import edu.amrita.allinone.model.AttendanceMetrics
 import edu.amrita.allinone.model.AttendanceStatus
 import edu.amrita.allinone.model.AttendanceSubject
 import edu.amrita.allinone.model.computeAttendanceMetrics
+import edu.amrita.allinone.model.gpaCourseKey
 import edu.amrita.allinone.model.splitCourseCodeAndName
 import edu.amrita.allinone.ui.PortalUiState
 import edu.amrita.allinone.ui.PortalViewModel
@@ -83,6 +86,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendanceScreen(
     state: PortalUiState,
@@ -139,8 +143,13 @@ fun AttendanceScreen(
     val dangerCount = summary.dangerCount
     val totalBunkable = summary.totalBunkable
 
+    PullToRefreshBox(
+        isRefreshing = state.isSyncing,
+        onRefresh = { vm.refreshAttendance() },
+        modifier = modifier.fillMaxSize()
+    ) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -251,16 +260,21 @@ fun AttendanceScreen(
 
             // Subject Cards
             items(filtered, key = { "${it.first.serialNumber}_${it.first.courseCode}_${it.first.className}" }) { (subject, metrics) ->
+                val courseKey = remember(subject.courseCode, subject.courseName) {
+                    gpaCourseKey(subject.courseCode, subject.courseName)
+                }
                 AttendanceSubjectCard(
                     subject = subject,
                     baseMetrics = metrics,
                     minAttendancePercent = state.minAttendancePercent,
-                    includeMedical = state.includeMedical
+                    includeMedical = state.includeMedical,
+                    diff = state.attendanceDiffsByKey[courseKey]
                 )
             }
         }
 
         item { Spacer(Modifier.height(16.dp)) }
+    }
     }
 }
 
@@ -508,7 +522,8 @@ private fun AttendanceSubjectCard(
     subject: AttendanceSubject,
     baseMetrics: AttendanceMetrics,
     minAttendancePercent: Int,
-    includeMedical: Boolean
+    includeMedical: Boolean,
+    diff: AttendanceCourseDiff? = null
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var simAttend by remember { mutableIntStateOf(0) }
@@ -558,13 +573,44 @@ private fun AttendanceSubjectCard(
                     val (displayCode, displayName) = remember(subject.courseCode, subject.courseName) {
                         splitCourseCodeAndName(subject.courseCode, subject.courseName)
                     }
-                    if (displayCode.isNotBlank()) {
-                        Text(
-                            text = displayCode,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (displayCode.isNotBlank()) {
+                            Text(
+                                text = displayCode,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (diff != null && diff.summaryBadge.isNotBlank()) {
+                            val badgeColor = if (diff.droppedBelowTarget || diff.deltaAbsent > 0) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            }
+                            val badgeTextColor = if (diff.droppedBelowTarget || diff.deltaAbsent > 0) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = badgeColor
+                            ) {
+                                Text(
+                                    text = diff.summaryBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = badgeTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                     }
                     Text(
                         text = displayName,
