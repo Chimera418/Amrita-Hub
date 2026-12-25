@@ -1,6 +1,8 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable-nodpi/ic_amrita_hero_logo.png" alt="Amrita Hub Logo" width="340" />
+<img src="docs/media/hero-banner.png" alt="Amrita Hub — Attendance, Marks, AUMS Bengaluru CGPA & Feedback in Glass UI" width="100%" />
+
+<br />
 
 # Amrita Hub
 
