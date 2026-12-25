@@ -27,6 +27,8 @@ import edu.amrita.allinone.model.computeNewMarkDiffs
 import edu.amrita.allinone.model.formatMarksNumber
 import edu.amrita.allinone.service.PortalSyncScheduler
 import edu.amrita.allinone.ui.theme.AppThemeStyle
+import edu.amrita.allinone.ui.theme.ThemeMode
+import edu.amrita.allinone.ui.theme.UiStyle
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -50,6 +52,8 @@ data class PortalUiState(
     val selectedTabIndex: Int = 0,
     val themeStyle: AppThemeStyle = AppThemeStyle.AMRITA_CRIMSON,
     val amoledBlack: Boolean = false,
+    val uiStyle: UiStyle = UiStyle.MATERIAL_3,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     // Attendance
     val attendanceSubjects: List<AttendanceSubject> = emptyList(),
     val attendanceByTerm: Map<String, List<AttendanceSubject>> = emptyMap(),
@@ -156,6 +160,8 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             selectedTabIndex = prefs.lastSelectedTab,
             themeStyle = AppThemeStyle.fromKey(prefs.appThemeKey),
             amoledBlack = prefs.amoledBlack,
+            uiStyle = UiStyle.fromKey(prefs.uiStyleKey),
+            themeMode = ThemeMode.fromKey(prefs.themeModeKey),
             attendanceSubjects = activeAttSubjects,
             attendanceByTerm = attByTerm,
             attendanceTerms = attTerms,
@@ -207,6 +213,16 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     fun setAmoledBlack(enabled: Boolean) {
         prefs.amoledBlack = enabled
         _uiState.update { it.copy(amoledBlack = enabled) }
+    }
+
+    fun setUiStyle(style: UiStyle) {
+        prefs.uiStyleKey = style.storageKey
+        _uiState.update { it.copy(uiStyle = style) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.themeModeKey = mode.storageKey
+        _uiState.update { it.copy(themeMode = mode) }
     }
 
     // ---- Auto-Sync, Notifications, Changelog & Backup ----

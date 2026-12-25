@@ -87,6 +87,8 @@ import edu.amrita.allinone.ui.PortalUiState
 import edu.amrita.allinone.ui.PortalViewModel
 import edu.amrita.allinone.ui.SyncTarget
 import edu.amrita.allinone.ui.theme.AppThemeStyle
+import edu.amrita.allinone.ui.theme.ThemeMode
+import edu.amrita.allinone.ui.theme.UiStyle
 import edu.amrita.feedbackautomater.BuildConfig
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -560,6 +562,25 @@ fun AllInOneSettingsScreen(
         SettingsSectionHeader("Appearance")
 
         ListItem(
+            leadingContent = { Icon(Icons.Rounded.Code, contentDescription = null) },
+            headlineContent = { Text("Interface Style") },
+            supportingContent = { Text(portalState.uiStyle.subtitle) },
+            trailingContent = {
+                Switch(
+                    checked = portalState.uiStyle == UiStyle.PRECISION,
+                    onCheckedChange = { usePrecision ->
+                        portalVm.setUiStyle(if (usePrecision) UiStyle.PRECISION else UiStyle.MATERIAL_3)
+                    }
+                )
+            },
+            colors = rowColors,
+            modifier = Modifier.clickable {
+                val next = if (portalState.uiStyle == UiStyle.PRECISION) UiStyle.MATERIAL_3 else UiStyle.PRECISION
+                portalVm.setUiStyle(next)
+            }
+        )
+
+        ListItem(
             leadingContent = { Icon(Icons.Rounded.Palette, contentDescription = null) },
             headlineContent = { Text("Theme") },
             supportingContent = { Text(portalState.themeStyle.label) },
@@ -571,6 +592,26 @@ fun AllInOneSettingsScreen(
             },
             colors = rowColors,
             modifier = Modifier.clickable { showThemeSheet = true }
+        )
+
+        ListItem(
+            leadingContent = { Icon(Icons.Rounded.DarkMode, contentDescription = null) },
+            headlineContent = { Text("Color Mode") },
+            supportingContent = { Text(portalState.themeMode.label) },
+            trailingContent = {
+                Text(
+                    text = portalState.themeMode.shortLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            },
+            colors = rowColors,
+            modifier = Modifier.clickable {
+                val modes = ThemeMode.entries
+                val next = modes[(portalState.themeMode.ordinal + 1) % modes.size]
+                portalVm.setThemeMode(next)
+            }
         )
 
         ListItem(

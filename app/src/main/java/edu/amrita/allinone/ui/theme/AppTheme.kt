@@ -28,6 +28,44 @@ object MikuBrand {
 }
 
 val LocalIsMikuTheme = staticCompositionLocalOf { true }
+val LocalUiStyle = staticCompositionLocalOf { UiStyle.MATERIAL_3 }
+
+enum class UiStyle(
+    val storageKey: String,
+    val label: String,
+    val subtitle: String
+) {
+    MATERIAL_3(
+        storageKey = "material3",
+        label = "Material 3",
+        subtitle = "Standard Material Design with drawer"
+    ),
+    PRECISION(
+        storageKey = "precision",
+        label = "Precision UI",
+        subtitle = "Non-M3 dot-matrix & hairline interface"
+    );
+
+    companion object {
+        fun fromKey(key: String?): UiStyle =
+            entries.firstOrNull { it.storageKey == key } ?: MATERIAL_3
+    }
+}
+
+enum class ThemeMode(
+    val storageKey: String,
+    val label: String,
+    val shortLabel: String
+) {
+    SYSTEM("system", "System", "SYS"),
+    DARK("dark", "Dark", "DARK"),
+    LIGHT("light", "Light", "LIGHT");
+
+    companion object {
+        fun fromKey(key: String?): ThemeMode =
+            entries.firstOrNull { it.storageKey == key } ?: SYSTEM
+    }
+}
 
 enum class AppThemeStyle(
     val storageKey: String,
@@ -332,14 +370,21 @@ private fun ColorScheme.toAmoledBlack(): ColorScheme = copy(
 fun AmritaHubTheme(
     style: AppThemeStyle,
     amoledBlack: Boolean = false,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    uiStyle: UiStyle = UiStyle.MATERIAL_3,
     content: @Composable () -> Unit
 ) {
     val isMiku = style == AppThemeStyle.MIKU_TEAL
-    val dark = isSystemInDarkTheme()
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+    }
     val context = LocalContext.current
 
     // Keep AmritaTheme outermost so Semantic.colors CompositionLocal is always provided
-    AmritaTheme {
+    AmritaTheme(darkTheme = dark) {
         val baseScheme = when (style) {
             AppThemeStyle.MIKU_TEAL -> if (dark) MikuDarkScheme else MikuLightScheme
             AppThemeStyle.AMRITA_CRIMSON -> MaterialTheme.colorScheme
@@ -356,8 +401,18 @@ fun AmritaHubTheme(
         }
 
         val finalScheme = if (dark && amoledBlack) baseScheme.toAmoledBlack() else baseScheme
+        val precisionColors = buildPrecisionColors(
+            style = style,
+            dark = dark,
+            amoledBlack = amoledBlack,
+            dynamicPrimary = finalScheme.primary
+        )
 
-        CompositionLocalProvider(LocalIsMikuTheme provides isMiku) {
+        CompositionLocalProvider(
+            LocalIsMikuTheme provides isMiku,
+            LocalUiStyle provides uiStyle,
+            LocalPrecisionColors provides precisionColors
+        ) {
             MaterialTheme(
                 colorScheme = finalScheme,
                 typography = Typography(),

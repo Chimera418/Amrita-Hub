@@ -72,6 +72,14 @@ class AllInOnePrefs(context: Context) {
         get() = prefs.getBoolean(KEY_AMOLED_BLACK, false)
         set(value) = prefs.edit().putBoolean(KEY_AMOLED_BLACK, value).apply()
 
+    var uiStyleKey: String
+        get() = prefs.getString(KEY_UI_STYLE, "material3").orEmpty().ifBlank { "material3" }
+        set(value) = prefs.edit().putString(KEY_UI_STYLE, value).apply()
+
+    var themeModeKey: String
+        get() = prefs.getString(KEY_THEME_MODE, "system").orEmpty().ifBlank { "system" }
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
+
     var lastGpaTermId: String
         get() = prefs.getString(KEY_GPA_TERM_ID, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_GPA_TERM_ID, value).apply()
@@ -642,6 +650,8 @@ class AllInOnePrefs(context: Context) {
         private const val KEY_MARKS_TIER_FILTER = "marks_tier_filter"
         private const val KEY_APP_THEME = "app_theme_style"
         private const val KEY_AMOLED_BLACK = "app_amoled_black"
+        private const val KEY_UI_STYLE = "app_ui_style"
+        private const val KEY_THEME_MODE = "app_theme_mode"
         private const val KEY_GPA_TERM_ID = "gpa_term_id"
         private const val KEY_GPA_PREV_CGPA = "gpa_prev_cgpa"
         private const val KEY_GPA_PREV_CREDITS = "gpa_prev_credits"

@@ -91,6 +91,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import edu.amrita.allinone.ui.PortalViewModel
 import edu.amrita.allinone.ui.SyncTarget
 import edu.amrita.allinone.ui.components.PortalLoginDialog
+import edu.amrita.allinone.ui.precision.PrecisionAppShell
 import edu.amrita.allinone.ui.screens.AllInOneSettingsScreen
 import edu.amrita.allinone.ui.screens.AttendanceScreen
 import edu.amrita.allinone.ui.screens.FeedbackHostScreen
@@ -99,6 +100,7 @@ import edu.amrita.allinone.ui.screens.MarksScreen
 import edu.amrita.allinone.ui.theme.AmritaHubTheme
 import edu.amrita.allinone.ui.theme.AppThemeStyle
 import edu.amrita.allinone.ui.theme.MikuBrand
+import edu.amrita.allinone.ui.theme.UiStyle
 import edu.amrita.feedbackautomater.R
 import edu.amrita.feedbackautomater.ui.MainViewModel
 import kotlinx.coroutines.launch
@@ -233,7 +235,31 @@ private fun AllInOneAppShell(
         )
     }
 
-    AmritaHubTheme(style = portalState.themeStyle, amoledBlack = portalState.amoledBlack) {
+    AmritaHubTheme(
+        style = portalState.themeStyle,
+        amoledBlack = portalState.amoledBlack,
+        themeMode = portalState.themeMode,
+        uiStyle = portalState.uiStyle
+    ) {
+        if (portalState.uiStyle == UiStyle.PRECISION) {
+            PrecisionAppShell(
+                selectedTabIndex = selectedIndex,
+                showSettings = showSettings,
+                showSearch = showSearch,
+                dismissUpdateStrip = dismissUpdateStrip,
+                feedbackSubTab = feedbackSubTab,
+                portalState = portalState,
+                feedbackState = feedbackState,
+                portalVm = portalVm,
+                feedbackVm = feedbackVm,
+                onSelectTab = { portalVm.setSelectedTab(it) },
+                onToggleSettings = { showSettings = it },
+                onToggleSearch = { showSearch = it },
+                onDismissUpdateStrip = { dismissUpdateStrip = true },
+                onFeedbackSubTabChange = { feedbackSubTab = it }
+            )
+            return@AmritaHubTheme
+        }
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = !showSettings,
