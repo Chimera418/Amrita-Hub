@@ -105,6 +105,87 @@ data class AumsSnapshot(
             .filter { !it.sgpa.isNullOrBlank() && it.computedTotalCredits > 0.0 }
             .sumOf { it.computedTotalCredits }
     }
+
+    /** Extracts official letter grades keyed by normalized course code across all synced semesters. */
+    fun extractGradesByCourseCode(): Map<String, AmritaGrade> {
+        val out = linkedMapOf<String, AmritaGrade>()
+        semesters.values.sortedBy { it.semNumber }.forEach { sem ->
+            sem.grades.forEach { g ->
+                val code = normalizeAumsCode(g.code)
+                val grade = AmritaGrade.fromNameOrLabel(g.grade)
+                if (code.isNotEmpty() && grade != null) {
+                    out[code] = grade
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Computes (cgpa, completedCredits) from synced AUMS semesters, optionally excluding
+     * semesters that overlap with [excludeCourseCodes] (e.g., an active term already being graded).
+     * Works even when the AUMS header doesn't expose Current CGPA by computing the credit-weighted
+     * average of published semester SGPAs (or graded course credits as fallback).
+     */
+    fun computeCgpaAndCredits(excludeCourseCodes: Set<String> = emptySet()): Pair<Double, Double>? {
+        val creditsByCode = extractCourseCredits()
+        var totalCredits = 0.0
+        var totalWeighted = 0.0
+
+        semesters.values.sortedBy { it.semNumber }.forEach { sem ->
+            val semCodes = buildSet {
+                sem.grades.forEach { add(normalizeAumsCode(it.code)) }
+                sem.registration.forEach { add(normalizeAumsCode(it.code)) }
+            }.filter { it.isNotEmpty() }.toSet()
+
+            if (excludeCourseCodes.isNotEmpty() && semCodes.any { it in excludeCourseCodes }) {
+                return@forEach
+            }
+
+            val publishedSgpa = sem.sgpa?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+            val semCr = sem.computedTotalCredits
+
+            if (publishedSgpa != null && semCr > 0.0) {
+                totalCredits += semCr
+                totalWeighted += publishedSgpa * semCr
+            } else if (sem.grades.isNotEmpty()) {
+                var gCr = 0.0
+                var gWeighted = 0.0
+                sem.grades.forEach { g ->
+                    val grade = AmritaGrade.fromNameOrLabel(g.grade) ?: return@forEach
+                    val code = normalizeAumsCode(g.code)
+                    val cr = creditsByCode[code] ?: defaultCreditsForCourse(code, g.name)
+                    if (cr > 0.0) {
+                        gCr += cr
+                        gWeighted += grade.points * cr
+                    }
+                }
+                if (gCr > 0.0) {
+                    totalCredits += gCr
+                    totalWeighted += gWeighted
+                }
+            }
+        }
+
+        val officialCgpa = currentCgpa?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+        if (totalCredits > 0.0) {
+            val cgpa = if (excludeCourseCodes.isEmpty() && officialCgpa != null) {
+                officialCgpa
+            } else {
+                totalWeighted / totalCredits
+            }
+            return cgpa to totalCredits
+        }
+
+        // Fallback: if we have official CGPA and registered credits across semesters, use them
+        if (officialCgpa != null) {
+            val allRegCredits = semesters.values.sumOf { it.computedTotalCredits }
+            if (allRegCredits > 0.0) {
+                return officialCgpa to allRegCredits
+            }
+        }
+        return null
+    }
 }
 
 private val AUMS_CODE_RE = Regex("^(?:\\d{2}[A-Z]{2,6}\\d{3,4}[A-Z]?|[A-Z]{2,6}\\d{3,4})$")

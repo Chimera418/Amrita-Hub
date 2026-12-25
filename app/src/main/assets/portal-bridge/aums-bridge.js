@@ -139,12 +139,26 @@
 
   function findCgpa(doc) {
     if (!doc) return null;
-    const span = Array.from(doc.querySelectorAll('span')).find(s => clean(s.textContent) === 'Current CGPA');
+    // 1. Original AUMS label pair: <label><span>Current CGPA</span></label> followed by value <label>
+    const span = Array.from(doc.querySelectorAll('span')).find(s => /current\s*cgpa/i.test(clean(s.textContent)));
     const label = span && span.closest('label');
-    if (!label) return null;
-    const labels = Array.from(doc.querySelectorAll('label'));
-    const next = labels[labels.indexOf(label) + 1];
-    return next ? clean(next.textContent) : null;
+    if (label) {
+      const labels = Array.from(doc.querySelectorAll('label'));
+      const next = labels[labels.indexOf(label) + 1];
+      if (next && NUM_RE.test(clean(next.textContent))) return clean(next.textContent);
+    }
+    // 2. Fallback: adjacent cell / sibling / inline "Current CGPA : 8.45"
+    for (const el of Array.from(doc.querySelectorAll('label, td, th, div, span'))) {
+      if (el.children && el.children.length > 2) continue;
+      const t = clean(el.textContent);
+      const inlineMatch = /current\s*cgpa\s*[:\-]?\s*(\d{1,2}(?:\.\d{1,2})?)/i.exec(t);
+      if (inlineMatch) return inlineMatch[1];
+      if (/^current\s*cgpa\s*[:\-]?$/i.test(t) && el.nextElementSibling) {
+        const sib = clean(el.nextElementSibling.textContent);
+        if (NUM_RE.test(sib)) return sib;
+      }
+    }
+    return null;
   }
 
   function parseGrades(rows, cgpaText) {

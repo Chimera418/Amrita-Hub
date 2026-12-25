@@ -167,6 +167,49 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             MarksTier.entries.firstOrNull { it.name == name }
         }
 
+        val savedAumsSnapshot = prefs.loadAumsSnapshot()
+        val loadedGpaCredits = prefs.loadGpaCourseCredits().toMutableMap()
+        val loadedGpaGradesByTerm = prefs.loadGpaGradesByTerm().mapValues { it.value.toMutableMap() }.toMutableMap()
+        var loadedPrevCgpa = prefs.gpaPreviousCgpa
+        var loadedPrevCreds = prefs.gpaPreviousCredits
+        val activeGpaTerm = prefs.lastGpaTermId.ifBlank { activeAttTerm }
+
+        // Auto-populate CGPA, credits, and official grades from cached AUMS records if blank
+        if (!savedAumsSnapshot.isEmpty) {
+            savedAumsSnapshot.extractCourseCredits().forEach { (code, cr) ->
+                if (!loadedGpaCredits.containsKey(code)) loadedGpaCredits[code] = cr
+            }
+            val aumsGrades = savedAumsSnapshot.extractGradesByCourseCode()
+            val activeTermCodes = (attByTerm[activeGpaTerm] ?: activeAttSubjects)
+                .map { edu.amrita.allinone.model.gpaCourseKey(it.courseCode, it.courseName) }
+                .filter { it.isNotBlank() }
+                .toSet()
+            if (aumsGrades.isNotEmpty() && activeGpaTerm.isNotBlank()) {
+                val termMap = loadedGpaGradesByTerm.getOrPut(activeGpaTerm) { linkedMapOf() }
+                activeTermCodes.forEach { code ->
+                    if (!termMap.containsKey(code)) {
+                        aumsGrades[code]?.let { termMap[code] = it }
+                    }
+                }
+            }
+            val activeHasGraded = loadedGpaGradesByTerm[activeGpaTerm].orEmpty().isNotEmpty()
+            val computed = savedAumsSnapshot.computeCgpaAndCredits(
+                excludeCourseCodes = if (activeHasGraded) activeTermCodes else emptySet()
+            )
+            if (computed != null) {
+                if (loadedPrevCgpa.isBlank()) {
+                    loadedPrevCgpa = String.format(Locale.US, "%.2f", computed.first)
+                }
+                if (loadedPrevCreds.isBlank()) {
+                    loadedPrevCreds = if (computed.second % 1.0 == 0.0) {
+                        computed.second.toInt().toString()
+                    } else {
+                        String.format(Locale.US, "%.1f", computed.second)
+                    }
+                }
+            }
+        }
+
         return PortalUiState(
             selectedTabIndex = prefs.lastSelectedTab,
             themeStyle = AppThemeStyle.fromKey(prefs.appThemeKey),
@@ -192,13 +235,13 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             savedEmailHint = feedbackPrefs.lastEmailOrRoll,
             studentName = prefs.studentName,
             studentRoll = prefs.studentRoll,
-            selectedGpaTermId = prefs.lastGpaTermId.ifBlank { activeAttTerm },
-            gpaCourseCredits = prefs.loadGpaCourseCredits(),
-            gpaGradesByTerm = prefs.loadGpaGradesByTerm(),
+            selectedGpaTermId = activeGpaTerm,
+            gpaCourseCredits = loadedGpaCredits,
+            gpaGradesByTerm = loadedGpaGradesByTerm,
             gpaCustomCoursesByTerm = prefs.loadGpaCustomCoursesByTerm(),
-            gpaPreviousCgpa = prefs.gpaPreviousCgpa,
-            gpaPreviousCredits = prefs.gpaPreviousCredits,
-            aumsSnapshot = prefs.loadAumsSnapshot(),
+            gpaPreviousCgpa = loadedPrevCgpa,
+            gpaPreviousCredits = loadedPrevCreds,
+            aumsSnapshot = savedAumsSnapshot,
             autoSyncInterval = AutoSyncInterval.fromKey(prefs.autoSyncIntervalKey),
             autoSyncCollegeHoursOnly = prefs.autoSyncCollegeHoursOnly,
             autoSyncWifiOnly = prefs.autoSyncWifiOnly,
@@ -1080,7 +1123,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     nowMs = now
                 )
 
-                // Auto-fill missing course credits in GPA calculator from AUMS Registration without clobbering user edits
+                // Auto-fill missing course credits & grades in GPA calculator from AUMS without clobbering user edits
                 val aumsCredits = mergedSnapshot.extractCourseCredits()
                 val updatedCredits = _uiState.value.gpaCourseCredits.toMutableMap()
                 var newlyAppliedCredits = 0
@@ -1091,18 +1134,47 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
 
-                // Auto-fill previous CGPA & credits if currently blank and AUMS has them
+                val aumsGrades = mergedSnapshot.extractGradesByCourseCode()
+                val updatedGradesByTerm = _uiState.value.gpaGradesByTerm
+                    .mapValues { it.value.toMutableMap() }
+                    .toMutableMap()
+                var newlyAppliedGrades = 0
+                val activeGpaTermId = _uiState.value.selectedGpaTermId.ifBlank { _uiState.value.selectedAttendanceTermId }
+                val activeTermSubjects = _uiState.value.attendanceByTerm[activeGpaTermId] ?: _uiState.value.attendanceSubjects
+                val activeTermCodes = activeTermSubjects
+                    .map { edu.amrita.allinone.model.gpaCourseKey(it.courseCode, it.courseName) }
+                    .filter { it.isNotBlank() }
+                    .toSet()
+
+                if (aumsGrades.isNotEmpty() && activeGpaTermId.isNotBlank()) {
+                    val termMap = updatedGradesByTerm.getOrPut(activeGpaTermId) { linkedMapOf() }
+                    activeTermCodes.forEach { code ->
+                        if (!termMap.containsKey(code)) {
+                            aumsGrades[code]?.let {
+                                termMap[code] = it
+                                newlyAppliedGrades++
+                            }
+                        }
+                    }
+                }
+
+                // Auto-fill previous CGPA & completed credits from AUMS (weighted fallback if header CGPA missing)
+                val activeHasGraded = updatedGradesByTerm[activeGpaTermId].orEmpty().isNotEmpty()
+                val computed = mergedSnapshot.computeCgpaAndCredits(
+                    excludeCourseCodes = if (activeHasGraded) activeTermCodes else emptySet()
+                )
                 var prevCgpa = _uiState.value.gpaPreviousCgpa
                 var prevCreds = _uiState.value.gpaPreviousCredits
-                if (prevCgpa.isBlank() && !mergedSnapshot.currentCgpa.isNullOrBlank()) {
-                    prevCgpa = mergedSnapshot.currentCgpa
-                }
-                val completedCreds = mergedSnapshot.totalCompletedGradedCredits()
-                if (prevCreds.isBlank() && completedCreds > 0.0) {
-                    prevCreds = if (completedCreds % 1.0 == 0.0) {
-                        completedCreds.toInt().toString()
-                    } else {
-                        String.format(Locale.US, "%.1f", completedCreds)
+                if (computed != null) {
+                    if (prevCgpa.isBlank()) {
+                        prevCgpa = String.format(Locale.US, "%.2f", computed.first)
+                    }
+                    if (prevCreds.isBlank()) {
+                        prevCreds = if (computed.second % 1.0 == 0.0) {
+                            computed.second.toInt().toString()
+                        } else {
+                            String.format(Locale.US, "%.1f", computed.second)
+                        }
                     }
                 }
 
@@ -1110,6 +1182,9 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     prefs.saveAumsSnapshot(mergedSnapshot)
                     if (newlyAppliedCredits > 0) {
                         prefs.saveGpaCourseCredits(updatedCredits)
+                    }
+                    if (newlyAppliedGrades > 0) {
+                        prefs.saveGpaGradesByTerm(updatedGradesByTerm)
                     }
                     if (prevCgpa != _uiState.value.gpaPreviousCgpa) {
                         prefs.gpaPreviousCgpa = prevCgpa
@@ -1123,9 +1198,8 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     append("AUMS Bengaluru synced ($mergedCount record")
                     if (mergedCount != 1) append("s")
                     append(")")
-                    if (newlyAppliedCredits > 0) {
-                        append(" · applied $newlyAppliedCredits course credits")
-                    }
+                    if (newlyAppliedCredits > 0) append(" · $newlyAppliedCredits credits")
+                    if (newlyAppliedGrades > 0) append(" · $newlyAppliedGrades grades")
                 }
 
                 _uiState.update {
@@ -1134,6 +1208,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                         syncStatus = "",
                         aumsSnapshot = mergedSnapshot,
                         gpaCourseCredits = updatedCredits,
+                        gpaGradesByTerm = updatedGradesByTerm,
                         gpaPreviousCgpa = prevCgpa,
                         gpaPreviousCredits = prevCreds,
                         aumsStatusMessage = summaryMsg
@@ -1154,32 +1229,59 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     fun applyAumsCreditsToGpa() {
         val snapshot = _uiState.value.aumsSnapshot
         val aumsCredits = snapshot.extractCourseCredits()
-        if (aumsCredits.isEmpty()) {
-            _uiState.update { it.copy(aumsStatusMessage = "No registered course credits found in AUMS cache yet.") }
+        val aumsGrades = snapshot.extractGradesByCourseCode()
+        if (aumsCredits.isEmpty() && aumsGrades.isEmpty() && snapshot.currentCgpa.isNullOrBlank()) {
+            _uiState.update { it.copy(aumsStatusMessage = "No AUMS credits or grades cached yet.") }
             return
         }
         val updatedCredits = _uiState.value.gpaCourseCredits.toMutableMap().apply {
             putAll(aumsCredits)
         }
-        val nextPrevCgpa = snapshot.currentCgpa ?: _uiState.value.gpaPreviousCgpa
-        val completedCreds = snapshot.totalCompletedGradedCredits()
-        val nextPrevCreds = if (completedCreds > 0.0) {
-            if (completedCreds % 1.0 == 0.0) completedCreds.toInt().toString()
-            else String.format(Locale.US, "%.1f", completedCreds)
-        } else {
-            _uiState.value.gpaPreviousCredits
+        val updatedGradesByTerm = _uiState.value.gpaGradesByTerm
+            .mapValues { it.value.toMutableMap() }
+            .toMutableMap()
+        val activeGpaTermId = _uiState.value.selectedGpaTermId.ifBlank { _uiState.value.selectedAttendanceTermId }
+        val activeTermSubjects = _uiState.value.attendanceByTerm[activeGpaTermId] ?: _uiState.value.attendanceSubjects
+        val activeTermCodes = activeTermSubjects
+            .map { edu.amrita.allinone.model.gpaCourseKey(it.courseCode, it.courseName) }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        var appliedGrades = 0
+        if (aumsGrades.isNotEmpty() && activeGpaTermId.isNotBlank()) {
+            val termMap = updatedGradesByTerm.getOrPut(activeGpaTermId) { linkedMapOf() }
+            activeTermCodes.forEach { code ->
+                aumsGrades[code]?.let {
+                    termMap[code] = it
+                    appliedGrades++
+                }
+            }
         }
 
+        val activeHasGraded = updatedGradesByTerm[activeGpaTermId].orEmpty().isNotEmpty()
+        val computed = snapshot.computeCgpaAndCredits(
+            excludeCourseCodes = if (activeHasGraded) activeTermCodes else emptySet()
+        )
+        val nextPrevCgpa = computed?.let { String.format(Locale.US, "%.2f", it.first) }
+            ?: snapshot.currentCgpa
+            ?: _uiState.value.gpaPreviousCgpa
+        val nextPrevCreds = computed?.let {
+            if (it.second % 1.0 == 0.0) it.second.toInt().toString()
+            else String.format(Locale.US, "%.1f", it.second)
+        } ?: _uiState.value.gpaPreviousCredits
+
         prefs.saveGpaCourseCredits(updatedCredits)
+        if (appliedGrades > 0) prefs.saveGpaGradesByTerm(updatedGradesByTerm)
         prefs.gpaPreviousCgpa = nextPrevCgpa
         prefs.gpaPreviousCredits = nextPrevCreds
 
         _uiState.update {
             it.copy(
                 gpaCourseCredits = updatedCredits,
+                gpaGradesByTerm = updatedGradesByTerm,
                 gpaPreviousCgpa = nextPrevCgpa,
                 gpaPreviousCredits = nextPrevCreds,
-                aumsStatusMessage = "Applied ${aumsCredits.size} AUMS course credits to GPA Calculator."
+                aumsStatusMessage = "Applied ${aumsCredits.size} credits, $appliedGrades grades & CGPA ($nextPrevCgpa) from AUMS."
             )
         }
     }
