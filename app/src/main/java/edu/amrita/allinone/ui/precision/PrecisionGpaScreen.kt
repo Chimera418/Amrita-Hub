@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import edu.amrita.allinone.model.AmritaGrade
+import edu.amrita.allinone.model.AumsSemesterRecord
 import edu.amrita.allinone.model.GpaCourseEntry
 import edu.amrita.allinone.model.buildGpaEntriesForTerm
 import edu.amrita.allinone.model.computeGpaSummary
@@ -393,6 +394,250 @@ fun PrecisionGpaScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text("+ ADD COURSE", style = PrecisionType.MonoXs, color = p.onSurface)
+            }
+        }
+
+        // AUMS Bengaluru (aumsblr.amrita.edu) Sync & Records Section
+        item {
+            PrecisionAumsSection(
+                state = state,
+                vm = vm
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrecisionAumsSection(
+    state: PortalUiState,
+    vm: PortalViewModel
+) {
+    val p = PrecisionTheme.colors
+    val snapshot = state.aumsSnapshot
+    var expandedSemKey by rememberSaveable { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "AUMS BENGALURU · RECORDS",
+                style = PrecisionType.MonoXs,
+                color = p.onSurfaceMuted
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!snapshot.isEmpty) {
+                    Box(
+                        modifier = Modifier
+                            .clip(PrecisionRadii.Control)
+                            .background(p.surfaceContainer)
+                            .border(1.dp, p.outline, PrecisionRadii.Control)
+                            .clickable { vm.applyAumsCreditsToGpa() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text("APPLY CREDITS", style = PrecisionType.MonoXs, color = p.onSurface)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(PrecisionRadii.Control)
+                        .background(p.surfaceContainer)
+                        .border(1.dp, p.primary, PrecisionRadii.Control)
+                        .clickable(enabled = !state.isSyncing) { vm.syncAumsBengaluru() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (snapshot.isEmpty) "SYNC AUMS" else "RESYNC",
+                        style = PrecisionType.MonoXs,
+                        color = p.primary
+                    )
+                }
+            }
+        }
+
+        if (!state.aumsStatusMessage.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PrecisionRadii.Control)
+                    .background(p.surfaceContainer)
+                    .border(1.dp, p.outline, PrecisionRadii.Control)
+                    .clickable { vm.dismissAumsStatus() }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = state.aumsStatusMessage,
+                    style = PrecisionType.BodySm,
+                    color = p.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("×", style = PrecisionType.MonoSm, color = p.onSurfaceMuted)
+            }
+        }
+
+        if (snapshot.isEmpty) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PrecisionRadii.Card)
+                    .background(p.surfaceContainer)
+                    .border(1.dp, p.outline, PrecisionRadii.Card)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "PULL REAL CREDITS & OFFICIAL GRADES",
+                    style = PrecisionType.MonoXs,
+                    color = p.onSurface
+                )
+                Text(
+                    text = "Sign in to aumsblr.amrita.edu and open Registration, Grades, or Marks. All semesters are read sequentially and cached offline.",
+                    style = PrecisionType.BodySm,
+                    color = p.onSurfaceMuted
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PrecisionRadii.Card)
+                    .background(p.surfaceContainer)
+                    .border(1.dp, p.outline, PrecisionRadii.Card)
+            ) {
+                if (!snapshot.currentCgpa.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("OFFICIAL AUMS CGPA", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                        Text(snapshot.currentCgpa, style = PrecisionType.MonoSm, color = p.primary)
+                    }
+                    PrecisionDottedDivider()
+                }
+                snapshot.sortedSemesters.forEachIndexed { idx, sem ->
+                    if (idx > 0) PrecisionDottedDivider()
+                    val isExpanded = expandedSemKey == sem.semLabel
+                    PrecisionAumsSemesterRow(
+                        sem = sem,
+                        expanded = isExpanded,
+                        onToggle = { expandedSemKey = if (isExpanded) null else sem.semLabel }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrecisionAumsSemesterRow(
+    sem: AumsSemesterRecord,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val p = PrecisionTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "SEMESTER ${sem.semLabel}",
+                    style = PrecisionType.MonoSm,
+                    color = p.onSurface
+                )
+                val meta = buildList {
+                    if (!sem.sgpa.isNullOrBlank()) add("SGPA ${sem.sgpa}")
+                    if (sem.computedTotalCredits > 0.0) add("${formatCredits(sem.computedTotalCredits)} cr")
+                    if (sem.grades.isNotEmpty()) add("${sem.grades.size} grades")
+                    else if (sem.registration.isNotEmpty()) add("${sem.registration.size} courses")
+                    if (sem.exams.isNotEmpty()) add("${sem.exams.size} exams")
+                }.joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(meta, style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                }
+            }
+            Text(
+                text = if (expanded) "▴" else "▾",
+                style = PrecisionType.MonoSm,
+                color = p.onSurfaceMuted
+            )
+        }
+
+        if (expanded) {
+            if (sem.grades.isNotEmpty()) {
+                val creditsByCode = sem.registration.associate { it.code to it.credits }
+                sem.grades.forEach { g ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = g.name.ifBlank { g.code },
+                                style = PrecisionType.BodySm,
+                                color = p.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val cr = creditsByCode[g.code]
+                            Text(
+                                text = if (!cr.isNullOrBlank()) "${g.code} · $cr cr" else g.code,
+                                style = PrecisionType.MonoXs,
+                                color = p.onSurfaceMuted
+                            )
+                        }
+                        Text(
+                            text = g.grade.ifBlank { "—" },
+                            style = PrecisionType.MonoSm,
+                            color = p.primary
+                        )
+                    }
+                }
+            } else if (sem.registration.isNotEmpty()) {
+                sem.registration.forEach { r ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = r.name.ifBlank { r.code },
+                                style = PrecisionType.BodySm,
+                                color = p.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(r.code, style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                        }
+                        Text(
+                            text = if (r.credits.isNotBlank()) "${r.credits} cr" else "—",
+                            style = PrecisionType.MonoXs,
+                            color = p.onSurfaceMuted
+                        )
+                    }
+                }
             }
         }
     }

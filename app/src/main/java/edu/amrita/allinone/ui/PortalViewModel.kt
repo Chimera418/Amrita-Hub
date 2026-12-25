@@ -7,6 +7,7 @@ import edu.amrita.allinone.data.AllInOnePrefs
 import edu.amrita.allinone.engine.AmritaPortalEngine
 import edu.amrita.allinone.engine.AppUpdateChecker
 import edu.amrita.allinone.engine.AppUpdateInfo
+import edu.amrita.allinone.engine.GeckoPortalCoordinator
 import edu.amrita.allinone.engine.PortalAuthRequiredException
 import edu.amrita.allinone.engine.StudentProfile
 import edu.amrita.allinone.engine.UpdateCheckOutcome
@@ -15,6 +16,8 @@ import edu.amrita.allinone.model.AmritaGrade
 import edu.amrita.allinone.model.AttendanceCourseDiff
 import edu.amrita.allinone.model.AttendanceStatus
 import edu.amrita.allinone.model.AttendanceSubject
+import edu.amrita.allinone.model.AumsConfig
+import edu.amrita.allinone.model.AumsSnapshot
 import edu.amrita.allinone.model.AutoSyncInterval
 import edu.amrita.allinone.model.CourseMarksGroup
 import edu.amrita.allinone.model.CustomGpaCourse
@@ -25,6 +28,7 @@ import edu.amrita.allinone.model.buildCourseMarksGroups
 import edu.amrita.allinone.model.computeAttendanceDiffs
 import edu.amrita.allinone.model.computeNewMarkDiffs
 import edu.amrita.allinone.model.formatMarksNumber
+import edu.amrita.allinone.model.mergeAumsRecordsPayload
 import edu.amrita.allinone.service.PortalSyncScheduler
 import edu.amrita.allinone.ui.theme.AppThemeStyle
 import edu.amrita.allinone.ui.theme.ThemeMode
@@ -85,6 +89,9 @@ data class PortalUiState(
     val gpaCustomCoursesByTerm: Map<String, List<CustomGpaCourse>> = emptyMap(),
     val gpaPreviousCgpa: String = "",
     val gpaPreviousCredits: String = "",
+    // AUMS Bengaluru (aumsblr.amrita.edu)
+    val aumsSnapshot: AumsSnapshot = AumsSnapshot(),
+    val aumsStatusMessage: String? = null,
     // GitHub Releases Update Checker
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppUpdateInfo? = null,
@@ -187,6 +194,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             gpaCustomCoursesByTerm = prefs.loadGpaCustomCoursesByTerm(),
             gpaPreviousCgpa = prefs.gpaPreviousCgpa,
             gpaPreviousCredits = prefs.gpaPreviousCredits,
+            aumsSnapshot = prefs.loadAumsSnapshot(),
             autoSyncInterval = AutoSyncInterval.fromKey(prefs.autoSyncIntervalKey),
             autoSyncCollegeHoursOnly = prefs.autoSyncCollegeHoursOnly,
             autoSyncWifiOnly = prefs.autoSyncWifiOnly,
@@ -1031,11 +1039,157 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(studentName = name, studentRoll = roll) }
     }
 
+    fun syncAumsBengaluru() {
+        val appContext = getApplication<Application>().applicationContext
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSyncing = true,
+                    syncStatus = "Opening AUMS Bengaluru…",
+                    aumsStatusMessage = null,
+                    errorMessage = null
+                )
+            }
+            try {
+                val result = GeckoPortalCoordinator.launch(
+                    context = appContext,
+                    mode = "aums",
+                    url = AumsConfig.LOGIN_URL
+                ).await()
+
+                val rawPayload = result.payload
+                if (rawPayload.isNullOrBlank()) {
+                    _uiState.update {
+                        it.copy(
+                            isSyncing = false,
+                            syncStatus = "",
+                            aumsStatusMessage = if (result.cancelled) null else "No AUMS records captured yet. Open Grades, Registration, or Marks in AUMS."
+                        )
+                    }
+                    return@launch
+                }
+
+                val now = System.currentTimeMillis()
+                val (mergedSnapshot, mergedCount) = mergeAumsRecordsPayload(
+                    existing = _uiState.value.aumsSnapshot,
+                    payloadJson = rawPayload,
+                    nowMs = now
+                )
+
+                // Auto-fill missing course credits in GPA calculator from AUMS Registration without clobbering user edits
+                val aumsCredits = mergedSnapshot.extractCourseCredits()
+                val updatedCredits = _uiState.value.gpaCourseCredits.toMutableMap()
+                var newlyAppliedCredits = 0
+                aumsCredits.forEach { (code, cr) ->
+                    if (!updatedCredits.containsKey(code)) {
+                        updatedCredits[code] = cr
+                        newlyAppliedCredits++
+                    }
+                }
+
+                // Auto-fill previous CGPA & credits if currently blank and AUMS has them
+                var prevCgpa = _uiState.value.gpaPreviousCgpa
+                var prevCreds = _uiState.value.gpaPreviousCredits
+                if (prevCgpa.isBlank() && !mergedSnapshot.currentCgpa.isNullOrBlank()) {
+                    prevCgpa = mergedSnapshot.currentCgpa
+                }
+                val completedCreds = mergedSnapshot.totalCompletedGradedCredits()
+                if (prevCreds.isBlank() && completedCreds > 0.0) {
+                    prevCreds = if (completedCreds % 1.0 == 0.0) {
+                        completedCreds.toInt().toString()
+                    } else {
+                        String.format(Locale.US, "%.1f", completedCreds)
+                    }
+                }
+
+                withContext(Dispatchers.IO) {
+                    prefs.saveAumsSnapshot(mergedSnapshot)
+                    if (newlyAppliedCredits > 0) {
+                        prefs.saveGpaCourseCredits(updatedCredits)
+                    }
+                    if (prevCgpa != _uiState.value.gpaPreviousCgpa) {
+                        prefs.gpaPreviousCgpa = prevCgpa
+                    }
+                    if (prevCreds != _uiState.value.gpaPreviousCredits) {
+                        prefs.gpaPreviousCredits = prevCreds
+                    }
+                }
+
+                val summaryMsg = buildString {
+                    append("AUMS Bengaluru synced ($mergedCount record")
+                    if (mergedCount != 1) append("s")
+                    append(")")
+                    if (newlyAppliedCredits > 0) {
+                        append(" · applied $newlyAppliedCredits course credits")
+                    }
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        aumsSnapshot = mergedSnapshot,
+                        gpaCourseCredits = updatedCredits,
+                        gpaPreviousCgpa = prevCgpa,
+                        gpaPreviousCredits = prevCreds,
+                        aumsStatusMessage = summaryMsg
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncStatus = "",
+                        aumsStatusMessage = e.message ?: "AUMS sync failed."
+                    )
+                }
+            }
+        }
+    }
+
+    fun applyAumsCreditsToGpa() {
+        val snapshot = _uiState.value.aumsSnapshot
+        val aumsCredits = snapshot.extractCourseCredits()
+        if (aumsCredits.isEmpty()) {
+            _uiState.update { it.copy(aumsStatusMessage = "No registered course credits found in AUMS cache yet.") }
+            return
+        }
+        val updatedCredits = _uiState.value.gpaCourseCredits.toMutableMap().apply {
+            putAll(aumsCredits)
+        }
+        val nextPrevCgpa = snapshot.currentCgpa ?: _uiState.value.gpaPreviousCgpa
+        val completedCreds = snapshot.totalCompletedGradedCredits()
+        val nextPrevCreds = if (completedCreds > 0.0) {
+            if (completedCreds % 1.0 == 0.0) completedCreds.toInt().toString()
+            else String.format(Locale.US, "%.1f", completedCreds)
+        } else {
+            _uiState.value.gpaPreviousCredits
+        }
+
+        prefs.saveGpaCourseCredits(updatedCredits)
+        prefs.gpaPreviousCgpa = nextPrevCgpa
+        prefs.gpaPreviousCredits = nextPrevCreds
+
+        _uiState.update {
+            it.copy(
+                gpaCourseCredits = updatedCredits,
+                gpaPreviousCgpa = nextPrevCgpa,
+                gpaPreviousCredits = nextPrevCreds,
+                aumsStatusMessage = "Applied ${aumsCredits.size} AUMS course credits to GPA Calculator."
+            )
+        }
+    }
+
+    fun dismissAumsStatus() {
+        _uiState.update { it.copy(aumsStatusMessage = null) }
+    }
+
     fun signOutAndClearPortalCache() {
         viewModelScope.launch {
             engine.signOut()
             withContext(Dispatchers.IO) {
                 prefs.clearPortalCache()
+                prefs.clearAumsSnapshot()
             }
             _uiState.update {
                 it.copy(
@@ -1052,6 +1206,8 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     marksTerms = emptyList(),
                     selectedMarksTermId = "default",
                     lastMarksSyncMs = 0L,
+                    aumsSnapshot = AumsSnapshot(),
+                    aumsStatusMessage = null,
                     errorMessage = null
                 )
             }

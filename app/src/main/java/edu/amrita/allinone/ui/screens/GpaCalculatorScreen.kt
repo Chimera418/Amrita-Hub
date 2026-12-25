@@ -1,6 +1,7 @@
 package edu.amrita.allinone.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.School
 import edu.amrita.allinone.model.AmritaGrade
+import edu.amrita.allinone.model.AumsSemesterRecord
 import edu.amrita.allinone.model.GpaCourseEntry
 import edu.amrita.allinone.model.GpaSummary
 import edu.amrita.allinone.model.buildGpaEntriesForTerm
@@ -235,6 +238,29 @@ fun GpaCalculatorScreen(
                     )
 
                     AssistChip(
+                        onClick = { vm.syncAumsBengaluru() },
+                        enabled = !state.isSyncing,
+                        leadingIcon = {
+                            Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = {
+                            Text(
+                                text = if (state.aumsSnapshot.isEmpty) "Sync AUMS (BLR)" else "AUMS (${state.aumsSnapshot.semesters.size} sem)",
+                                maxLines = 1
+                            )
+                        },
+                        colors = if (!state.aumsSnapshot.isEmpty) {
+                            AssistChipDefaults.assistChipColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        } else {
+                            AssistChipDefaults.assistChipColors()
+                        }
+                    )
+
+                    AssistChip(
                         onClick = { showGradeScaleDialog = true },
                         leadingIcon = {
                             Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -341,6 +367,11 @@ fun GpaCalculatorScreen(
                         } else null
                     )
                 }
+            }
+
+            // AUMS Bengaluru Records Card
+            item {
+                M3AumsBengaluruCard(state = state, vm = vm)
             }
         }
 
@@ -774,4 +805,213 @@ private fun AddCustomCourseDialog(
             }
         }
     )
+}
+
+@Composable
+private fun M3AumsBengaluruCard(
+    state: PortalUiState,
+    vm: PortalViewModel
+) {
+    val snapshot = state.aumsSnapshot
+    var expandedSemKey by rememberSaveable { mutableStateOf<String?>(null) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "AUMS Bengaluru",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (snapshot.isEmpty) {
+                            "Sync official grades, SGPA & course credits"
+                        } else {
+                            val cgpaPart = snapshot.currentCgpa?.let { "CGPA $it · " } ?: ""
+                            "$cgpaPart${snapshot.semesters.size} semester${if (snapshot.semesters.size == 1) "" else "s"} cached"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!snapshot.isEmpty) {
+                        OutlinedButton(
+                            onClick = { vm.applyAumsCreditsToGpa() },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text("Apply Credits", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Button(
+                        onClick = { vm.syncAumsBengaluru() },
+                        enabled = !state.isSyncing,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (snapshot.isEmpty) "Sync AUMS" else "Resync",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
+
+            if (!state.aumsStatusMessage.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { vm.dismissAumsStatus() }
+                ) {
+                    Text(
+                        text = state.aumsStatusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            if (snapshot.isEmpty) {
+                Text(
+                    text = "Sign in to aumsblr.amrita.edu and open Registration, Grades, or Marks. All semesters are read sequentially and saved offline.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                snapshot.sortedSemesters.forEachIndexed { idx, sem ->
+                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    M3AumsSemesterSection(
+                        sem = sem,
+                        expanded = expandedSemKey == sem.semLabel,
+                        onToggle = { expandedSemKey = if (expandedSemKey == sem.semLabel) null else sem.semLabel }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun M3AumsSemesterSection(
+    sem: AumsSemesterRecord,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Semester ${sem.semLabel}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
+                val meta = buildList {
+                    if (!sem.sgpa.isNullOrBlank()) add("SGPA ${sem.sgpa}")
+                    if (sem.computedTotalCredits > 0.0) add("${formatCredits(sem.computedTotalCredits)} cr")
+                    if (sem.grades.isNotEmpty()) add("${sem.grades.size} grades")
+                    else if (sem.registration.isNotEmpty()) add("${sem.registration.size} courses")
+                    if (sem.exams.isNotEmpty()) add("${sem.exams.size} exams")
+                }.joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.Rounded.ArrowDropDown,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (expanded) {
+            if (sem.grades.isNotEmpty()) {
+                val creditsByCode = sem.registration.associate { it.code to it.credits }
+                sem.grades.forEach { g ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = g.name.ifBlank { g.code },
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val cr = creditsByCode[g.code]
+                            Text(
+                                text = if (!cr.isNullOrBlank()) "${g.code} · $cr cr" else g.code,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = g.grade.ifBlank { "—" },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            } else if (sem.registration.isNotEmpty()) {
+                sem.registration.forEach { r ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = r.name.ifBlank { r.code },
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = r.code,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = if (r.credits.isNotBlank()) "${r.credits} cr" else "—",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

@@ -4,10 +4,13 @@ import android.content.Context
 import edu.amrita.allinone.model.AcademicTermOption
 import edu.amrita.allinone.model.AmritaGrade
 import edu.amrita.allinone.model.AttendanceSubject
+import edu.amrita.allinone.model.AumsSnapshot
 import edu.amrita.allinone.model.AutoSyncInterval
 import edu.amrita.allinone.model.CustomGpaCourse
 import edu.amrita.allinone.model.RawMarkRow
 import edu.amrita.allinone.model.SyncChangeEntry
+import edu.amrita.allinone.model.decodeAumsSnapshot
+import edu.amrita.allinone.model.encodeAumsSnapshot
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -520,6 +523,18 @@ class AllInOnePrefs(context: Context) {
         prefs.edit().remove(KEY_SYNC_CHANGELOG_JSON).apply()
     }
 
+    fun saveAumsSnapshot(snapshot: AumsSnapshot) {
+        prefs.edit().putString(KEY_AUMS_SNAPSHOT_JSON, encodeAumsSnapshot(snapshot)).apply()
+    }
+
+    fun loadAumsSnapshot(): AumsSnapshot {
+        return decodeAumsSnapshot(prefs.getString(KEY_AUMS_SNAPSHOT_JSON, null))
+    }
+
+    fun clearAumsSnapshot() {
+        prefs.edit().remove(KEY_AUMS_SNAPSHOT_JSON).apply()
+    }
+
     /** Exports local user customizations (GPA credits/grades/custom courses, custom max marks, preferences). Never includes passwords or cookies. */
     fun exportBackupJson(): String {
         val customMaxObj = JSONObject()
@@ -665,5 +680,6 @@ class AllInOnePrefs(context: Context) {
         private const val KEY_NOTIFY_NEW_MARKS = "notify_new_marks"
         private const val KEY_NOTIFY_ATTENDANCE_UPDATES = "notify_attendance_updates"
         private const val KEY_SYNC_CHANGELOG_JSON = "sync_changelog_json"
+        private const val KEY_AUMS_SNAPSHOT_JSON = "aums_blr_snapshot_json"
     }
 }
