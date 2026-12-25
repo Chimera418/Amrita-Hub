@@ -98,7 +98,16 @@ public final class PortalBrowserActivity extends Activity {
                                         for (int i = 0; i < arr.length(); i++) {
                                             String item = arr.optString(i);
                                             if (item != null && !item.isEmpty()) {
-                                                handleBridgePayload("aums_record", item);
+                                                try {
+                                                    JSONObject wrapped = new JSONObject(item);
+                                                    if (wrapped.has("_type")) {
+                                                        handleBridgePayload(wrapped.optString("_type"), wrapped.optString("_data"));
+                                                    } else {
+                                                        handleBridgePayload("aums_record", item);
+                                                    }
+                                                } catch (JSONException e) {
+                                                    handleBridgePayload("aums_record", item);
+                                                }
                                             }
                                         }
                                     }
@@ -320,7 +329,7 @@ public final class PortalBrowserActivity extends Activity {
                     if (url.contains("/cas/login")) {
                         status.setText("Sign in to AUMS Bengaluru");
                     } else if (url.contains(AUMS_BLR_HOST) && aumsRecordsMap.isEmpty()) {
-                        status.setText("Open Grades, Registration, or Marks to sync");
+                        status.setText("Auto-syncing AUMS Bengaluru…");
                     }
                     return;
                 }
@@ -368,6 +377,14 @@ public final class PortalBrowserActivity extends Activity {
 
     private void handleBridgePayload(String type, String dataJson) {
         if (finished || type == null || dataJson == null || dataJson.isEmpty()) return;
+
+        if ("aums".equals(mode) && "aums_done".equals(type)) {
+            if (!aumsRecordsMap.isEmpty()) {
+                status.setText("AUMS synced — returning to app…");
+                finishWithPayload();
+            }
+            return;
+        }
 
         if ("aums".equals(mode) && "aums_record".equals(type)) {
             try {

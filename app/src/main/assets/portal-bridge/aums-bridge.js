@@ -2,11 +2,11 @@
  * AUMS Bengaluru (aumsblr.amrita.edu) WebView bridge for Amrita Hub.
  * Adapted from ash0729/amrita-attendance (MIT License) for Android WebView + Bengaluru campus.
  *
- * Capabilities:
- * - CAS login autofill hint & focus helper (never reads/stores passwords or auto-submits)
- * - Same-origin iframe-aware scanner for Grades, Registration (Credits), and Published Marks
- * - Sequential all-semester collector (ALL_CONCURRENCY = 1) using AUMS formSubmit hidden action
- * - Dual-delivery bridge (AndroidPortalBridge.postMessage + window.__amritaAumsQueue polling)
+ * Hands-free flow after CAS sign-in on /aums/Jsp/Core_Common/index.jsp:
+ *   1. Auto-clicks "View Course Registration" -> sweeps every semester's credits sequentially
+ *   2. Auto-clicks "View Grades"              -> sweeps every semester's grades, SGPA & CGPA
+ *   3. Auto-clicks "View Marks"               -> sweeps every semester's published marks
+ *   4. Signals "aums_done" so Amrita Hub automatically returns with all records saved!
  */
 (function () {
   'use strict';
@@ -65,22 +65,27 @@
     } catch (_) {}
   }
 
+  function emitMessage(type, payloadObj) {
+    const json = JSON.stringify(payloadObj);
+    let delivered = false;
+    try {
+      if (window.AndroidPortalBridge && typeof window.AndroidPortalBridge.postMessage === 'function') {
+        window.AndroidPortalBridge.postMessage(type, json);
+        delivered = true;
+      }
+    } catch (_) {}
+    if (!delivered) {
+      queue.push(JSON.stringify({ _type: type, _data: json }));
+    }
+    return delivered;
+  }
+
   function emitRecord(record) {
     const json = JSON.stringify(record);
     const fp = record.kind + '|' + record.semValue + '|' + json.length;
     if (sentFingerprints[fp] === json) return false;
     sentFingerprints[fp] = json;
-
-    let delivered = false;
-    try {
-      if (window.AndroidPortalBridge && typeof window.AndroidPortalBridge.postMessage === 'function') {
-        window.AndroidPortalBridge.postMessage('aums_record', json);
-        delivered = true;
-      }
-    } catch (_) {}
-    if (!delivered) {
-      queue.push(json);
-    }
+    emitMessage('aums_record', record);
     return true;
   }
 
@@ -303,22 +308,36 @@
 
   async function collectAllSemesters(win, doc, kind) {
     const sel = selectEl(doc);
-    if (!sel) return;
+    if (!sel) return 0;
     const options = getSemesterOptions(sel);
-    if (options.length < 2) return;
+    if (!options.length) return 0;
 
     const current = getSelection(doc);
     const collectKey = kind + '|' + options.map(o => o.value).join(',');
-    if (collectedKeys[collectKey]) return;
+    if (collectedKeys[collectKey]) return 0;
     collectedKeys[collectKey] = true;
 
+    let saved = 0;
+    if (current.valid) {
+      const currentData = extractFromDocument(doc, kind);
+      if (currentData) {
+        emitRecord({
+          type: 'aumsRecord',
+          kind,
+          semValue: current.semValue,
+          semLabel: current.label,
+          data: currentData
+        });
+        saved++;
+      }
+    }
+
     const todo = options.filter(o => !(current.valid && o.value === current.semValue));
-    if (!todo.length) return;
+    if (!todo.length) return saved;
 
     const labelName = kind === 'registration' ? 'credits' : kind;
     let done = 0;
-    let saved = 0;
-    setStatus('AUMS: Reading all ' + labelName + ' (0/' + todo.length + ')…');
+    setStatus('AUMS: Syncing ' + labelName + ' (0/' + todo.length + ')…');
 
     // Strictly sequential (concurrency = 1): AUMS JSP stores per-session screen state.
     for (const opt of todo) {
@@ -340,30 +359,92 @@
         }
       } catch (_) {}
       done++;
-      setStatus('AUMS: Reading ' + labelName + ' (' + done + '/' + todo.length + ')…');
+      setStatus('AUMS: Syncing ' + labelName + ' (' + done + '/' + todo.length + ')…');
     }
-
-    if (saved > 0) {
-      setStatus('AUMS: Synced ' + saved + ' ' + labelName + ' semester' + (saved === 1 ? '' : 's') + ' — tap Done when ready');
-    }
+    return saved;
   }
 
-  function makeSelectMobileFriendly(doc) {
+  // ---- Frame finder & hands-free sidebar auto-navigator ----
+  function findFrameWithKind(win, targetKind) {
     try {
-      if (doc.getElementById('amrita-hub-aums-css')) return;
-      const s = doc.createElement('style');
-      s.id = 'amrita-hub-aums-css';
-      s.textContent =
-        '#htmlPageTopContainer_selectStep#htmlPageTopContainer_selectStep {' +
-        '  display: block !important; position: static !important; width: 100% !important;' +
-        '  min-height: 44px !important; opacity: 1 !important; clip: auto !important;' +
-        '  clip-path: none !important; overflow: visible !important; font-size: 16px !important;' +
-        '  padding: 8px 10px !important; background: #fff !important; color: #111 !important;' +
-        '  border: 1px solid #cbd5e1 !important; border-radius: 8px !important;' +
-        '}' +
-        '#htmlPageTopContainer_selectStep + .select2-container { display: none !important; }';
-      (doc.head || doc.documentElement).appendChild(s);
+      if (!win || !win.location || win.location.hostname !== ALLOWED_HOST) return null;
+      const path = win.location.pathname || '';
+      if (KINDS[path] === targetKind && win.document && selectEl(win.document)) {
+        return win;
+      }
+      const frames = win.frames;
+      if (frames && frames.length) {
+        for (let i = 0; i < frames.length; i++) {
+          const hit = findFrameWithKind(frames[i], targetKind);
+          if (hit) return hit;
+        }
+      }
     } catch (_) {}
+    return null;
+  }
+
+  function findSidebarLink(labels) {
+    const anchors = Array.from(document.querySelectorAll('a'));
+    const lowerTargets = labels.map(l => l.toLowerCase());
+    for (const target of lowerTargets) {
+      const exact = anchors.find(a => clean(a.textContent).toLowerCase() === target);
+      if (exact) return exact;
+    }
+    for (const target of lowerTargets) {
+      const partial = anchors.find(a => clean(a.textContent).toLowerCase().includes(target));
+      if (partial) return partial;
+    }
+    return null;
+  }
+
+  function waitForFrameKind(targetKind, timeoutMs) {
+    return new Promise(resolve => {
+      const start = Date.now();
+      const check = () => {
+        const hit = findFrameWithKind(window, targetKind);
+        if (hit) return resolve(hit);
+        if (Date.now() - start >= timeoutMs) return resolve(null);
+        setTimeout(check, 350);
+      };
+      check();
+    });
+  }
+
+  async function runAutoPipeline() {
+    if (window.__amritaAumsPipelineStarted) return;
+    const isShell = /\/aums\/Jsp\/Core_Common\/index\.jsp/i.test(location.pathname || '');
+    if (!isShell) return;
+
+    // Wait until AUMS sidebar links exist
+    const hasMenu = findSidebarLink(['View Grades', 'View Marks', 'View Course Registration']);
+    if (!hasMenu) return;
+
+    window.__amritaAumsPipelineStarted = true;
+    const steps = [
+      { kind: 'registration', title: 'Registration (Credits)', labels: ['View Course Registration', 'Course Registration'] },
+      { kind: 'grades', title: 'Grades & CGPA', labels: ['View Grades'] },
+      { kind: 'marks', title: 'Published Marks', labels: ['View Marks'] }
+    ];
+
+    let totalSaved = 0;
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      const link = findSidebarLink(step.labels);
+      if (!link) continue;
+      setStatus('AUMS (' + (i + 1) + '/' + steps.length + '): Opening ' + step.title + '…');
+      try { link.click(); } catch (_) {}
+      const frameWin = await waitForFrameKind(step.kind, 12000);
+      if (frameWin && frameWin.document) {
+        totalSaved += await collectAllSemesters(frameWin, frameWin.document, step.kind);
+      }
+    }
+
+    setStatus(totalSaved > 0
+      ? ('AUMS: Synced ' + totalSaved + ' records — returning…')
+      : 'AUMS: Sync complete — tap Done');
+    if (totalSaved > 0) {
+      emitMessage('aums_done', { totalSaved });
+    }
   }
 
   function inspectWindow(win) {
@@ -374,37 +455,21 @@
 
       enhanceCasLogin(doc);
 
-      const path = win.location.pathname || '';
-      if (Object.prototype.hasOwnProperty.call(KINDS, path)) {
-        const kind = KINDS[path];
-        makeSelectMobileFriendly(doc);
-        const selInfo = getSelection(doc);
-        if (selInfo.valid) {
-          const data = extractFromDocument(doc, kind);
-          if (data) {
-            const sent = emitRecord({
-              type: 'aumsRecord',
-              kind,
-              semValue: selInfo.semValue,
-              semLabel: selInfo.label,
-              data
-            });
-            if (sent) {
-              setStatus('AUMS: Captured Sem ' + selInfo.label + ' ' + kind);
-            }
-          }
-        }
-        // Automatically sweep every semester in the picker sequentially
-        collectAllSemesters(win, doc, kind);
+      if (win === window) {
+        runAutoPipeline();
       }
 
-      // Recurse into same-origin iframes / frames (AUMS Core_Common loads JSPs in frames)
-      const frames = win.frames;
-      if (frames && frames.length) {
-        for (let i = 0; i < frames.length; i++) {
-          try {
-            inspectWindow(frames[i]);
-          } catch (_) {}
+      // Also capture if user manually opened any of the 3 pages
+      if (!window.__amritaAumsPipelineStarted) {
+        const path = win.location.pathname || '';
+        if (Object.prototype.hasOwnProperty.call(KINDS, path)) {
+          collectAllSemesters(win, doc, KINDS[path]);
+        }
+        const frames = win.frames;
+        if (frames && frames.length) {
+          for (let i = 0; i < frames.length; i++) {
+            try { inspectWindow(frames[i]); } catch (_) {}
+          }
         }
       }
     } catch (_) {}
@@ -416,5 +481,5 @@
 
   window.__amritaAumsScan = scanAll;
   scanAll();
-  setInterval(scanAll, 1200);
+  setInterval(scanAll, 1000);
 })();
