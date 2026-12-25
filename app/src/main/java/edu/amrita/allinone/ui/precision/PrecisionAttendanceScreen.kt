@@ -167,11 +167,11 @@ fun PrecisionAttendanceScreen(
 
                         val isOverallShortage = overallPct < state.minAttendancePercent && totalClasses > 0
                         PrecisionTag(
-                            text = if (isOverallShortage) "LOW $dangerCount" else "SAFE +$totalBunkable",
-                            containerColor = if (isOverallShortage) p.primary else p.surface,
-                            contentColor = if (isOverallShortage) p.onPrimary else p.onSurface,
-                            borderColor = if (isOverallShortage) null else p.outlineStrong,
-                            dotColor = if (isOverallShortage) p.onPrimary else p.safe
+                            text = if (isOverallShortage) "$dangerCount Low" else "Safe · +$totalBunkable",
+                            containerColor = if (isOverallShortage) p.error.copy(alpha = 0.14f) else p.safe.copy(alpha = 0.14f),
+                            contentColor = if (isOverallShortage) p.error else p.safe,
+                            borderColor = if (isOverallShortage) p.error.copy(alpha = 0.35f) else p.safe.copy(alpha = 0.35f),
+                            dotColor = if (isOverallShortage) p.error else p.safe
                         )
                     }
 
@@ -188,93 +188,93 @@ fun PrecisionAttendanceScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "TARGET",
-                                style = PrecisionType.MonoXs,
+                                text = "Target",
+                                style = PrecisionType.BodySm,
                                 color = p.onSurfaceMuted
                             )
                             Row(
                                 modifier = Modifier
                                     .clip(PrecisionRadii.Control)
-                                    .background(p.surface)
+                                    .background(p.surfaceRecessed)
                                     .border(1.dp, p.outline, PrecisionRadii.Control),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .clickable { vm.setMinAttendancePercent((state.minAttendancePercent - 1).coerceAtLeast(50)) }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("-", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                                    Text("−", style = PrecisionType.MonoSm, color = p.onSurface)
                                 }
-                                Box(modifier = Modifier.width(1.dp).height(18.dp).background(p.outline))
+                                Box(modifier = Modifier.width(0.75.dp).height(18.dp).background(p.outline))
                                 Text(
                                     text = "${state.minAttendancePercent}%",
-                                    style = PrecisionType.MonoXs,
+                                    style = PrecisionType.MonoSm,
                                     color = p.onSurface,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
-                                Box(modifier = Modifier.width(1.dp).height(18.dp).background(p.outline))
+                                Box(modifier = Modifier.width(0.75.dp).height(18.dp).background(p.outline))
                                 Box(
                                     modifier = Modifier
                                         .clickable { vm.setMinAttendancePercent((state.minAttendancePercent + 1).coerceAtMost(99)) }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("+", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                                    Text("+", style = PrecisionType.MonoSm, color = p.onSurface)
                                 }
                             }
                         }
 
-                        // ML Toggle pill
+                        // Medical Leave Toggle pill
                         Row(
                             modifier = Modifier
                                 .clip(PrecisionRadii.Control)
-                                .background(p.surface)
+                                .background(if (state.includeMedical) p.primaryTint else p.surfaceRecessed)
                                 .border(
                                     1.dp,
-                                    if (state.includeMedical) p.primary else p.outline,
+                                    if (state.includeMedical) p.primary.copy(alpha = 0.5f) else p.outline,
                                     PrecisionRadii.Control
                                 )
                                 .clickable { vm.setIncludeMedical(!state.includeMedical) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = "ML",
-                                style = PrecisionType.MonoXs,
-                                color = if (state.includeMedical) p.onSurface else p.onSurfaceMuted
-                            )
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(if (state.includeMedical) p.primary else p.outlineStrong)
+                                    .background(if (state.includeMedical) p.primary else p.onSurfaceTertiary)
+                            )
+                            Text(
+                                text = "Medical",
+                                style = PrecisionType.MonoXs,
+                                color = if (state.includeMedical) p.primary else p.onSurfaceMuted
                             )
                         }
                     }
                 }
             }
 
-            // 4-Column Filter Strip
+            // 4-Column Soft-Glass Filter Strip
             if (state.attendanceSubjects.isNotEmpty()) {
                 item {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(PrecisionRadii.Control)
-                            .background(p.surfaceRecessed)
+                            .background(p.surfaceContainer)
                             .border(1.dp, p.outline, PrecisionRadii.Control)
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         PrecisionFilterTab(
-                            label = "ALL (${computed.size})",
+                            label = "All (${computed.size})",
                             selected = state.attendanceStatusFilter == null,
                             onClick = { vm.setAttendanceStatusFilter(null) },
                             modifier = Modifier.weight(1f)
                         )
                         PrecisionFilterTab(
-                            label = "SAFE ($safeCount)",
+                            label = "Safe ($safeCount)",
                             selected = state.attendanceStatusFilter == AttendanceStatus.SAFE,
                             onClick = {
                                 vm.setAttendanceStatusFilter(
@@ -284,7 +284,7 @@ fun PrecisionAttendanceScreen(
                             modifier = Modifier.weight(1f)
                         )
                         PrecisionFilterTab(
-                            label = "WARN ($warnCount)",
+                            label = "Edge ($warnCount)",
                             selected = state.attendanceStatusFilter == AttendanceStatus.WARNING,
                             onClick = {
                                 vm.setAttendanceStatusFilter(
@@ -294,7 +294,7 @@ fun PrecisionAttendanceScreen(
                             modifier = Modifier.weight(1f)
                         )
                         PrecisionFilterTab(
-                            label = "LOW ($dangerCount)",
+                            label = "Low ($dangerCount)",
                             selected = state.attendanceStatusFilter == AttendanceStatus.DANGER,
                             onClick = {
                                 vm.setAttendanceStatusFilter(
@@ -307,48 +307,40 @@ fun PrecisionAttendanceScreen(
                 }
             }
 
-            // Course Ledger Module
+            // Individual Soft-Glass Course Cards (modern spacious layout matching M3)
             if (filtered.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(PrecisionRadii.Card)
-                            .background(p.surfaceContainer)
-                            .border(1.dp, p.outline, PrecisionRadii.Card)
-                            .padding(20.dp),
+                            .glassSurface(p, PrecisionRadii.Card)
+                            .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = if (state.attendanceSubjects.isEmpty())
-                                "NO RECORDS FOR THIS TERM YET"
+                                "No attendance records for this term yet"
                             else
-                                "NO COURSES MATCH CURRENT FILTER",
-                            style = PrecisionType.MonoXs,
+                                "No courses match the current filter",
+                            style = PrecisionType.BodySm,
                             color = p.onSurfaceMuted
                         )
                     }
                 }
             } else {
-                item {
-                    Column(
+                items(filtered.size) { idx ->
+                    val (subject, metrics) = filtered[idx]
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(PrecisionRadii.Card)
-                            .background(p.surfaceContainer)
-                            .border(1.dp, p.outline, PrecisionRadii.Card)
+                            .glassSurface(p, PrecisionRadii.Card)
                     ) {
-                        filtered.forEachIndexed { idx, (subject, metrics) ->
-                            if (idx > 0) {
-                                PrecisionDottedDivider()
-                            }
-                            PrecisionAttendanceRow(
-                                subject = subject,
-                                metrics = metrics,
-                                minAttendancePercent = state.minAttendancePercent,
-                                includeMedical = state.includeMedical
-                            )
-                        }
+                        PrecisionAttendanceRow(
+                            subject = subject,
+                            metrics = metrics,
+                            minAttendancePercent = state.minAttendancePercent,
+                            includeMedical = state.includeMedical
+                        )
                     }
                 }
             }
@@ -375,13 +367,13 @@ private fun PrecisionAttendanceRow(
     val statusDotColor = when (metrics.status) {
         AttendanceStatus.SAFE -> p.safe
         AttendanceStatus.WARNING -> p.warning
-        AttendanceStatus.DANGER -> p.primary
+        AttendanceStatus.DANGER -> p.error
     }
 
     val barFillColor = when (metrics.status) {
-        AttendanceStatus.SAFE -> p.secondary
+        AttendanceStatus.SAFE -> p.safe
         AttendanceStatus.WARNING -> p.warning
-        AttendanceStatus.DANGER -> p.primary
+        AttendanceStatus.DANGER -> p.error
     }
 
     Column(
@@ -392,8 +384,8 @@ private fun PrecisionAttendanceRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -423,22 +415,22 @@ private fun PrecisionAttendanceRow(
                         }
                         when {
                             metrics.status == AttendanceStatus.DANGER -> PrecisionTag(
-                                text = "ATTEND ${metrics.needToAttend}",
-                                containerColor = p.primary,
-                                contentColor = p.onPrimary,
-                                borderColor = null
+                                text = "Attend ${metrics.needToAttend}",
+                                containerColor = p.error.copy(alpha = 0.14f),
+                                contentColor = p.error,
+                                borderColor = p.error.copy(alpha = 0.35f)
                             )
                             metrics.canBunk == 0 -> PrecisionTag(
-                                text = "SAFE 0",
-                                containerColor = p.surface,
+                                text = "On Edge",
+                                containerColor = p.warning.copy(alpha = 0.14f),
                                 contentColor = p.warning,
-                                borderColor = p.warning
+                                borderColor = p.warning.copy(alpha = 0.35f)
                             )
                             else -> PrecisionTag(
-                                text = "BUNK ${metrics.canBunk}",
-                                containerColor = p.surface,
-                                contentColor = p.onSurface,
-                                borderColor = p.outlineStrong
+                                text = "Bunk ${metrics.canBunk}",
+                                containerColor = p.safe.copy(alpha = 0.14f),
+                                contentColor = p.safe,
+                                borderColor = p.safe.copy(alpha = 0.35f)
                             )
                         }
                     }
@@ -521,93 +513,90 @@ private fun PrecisionAttendanceRow(
             val projColor = when (projected.status) {
                 AttendanceStatus.SAFE -> p.safe
                 AttendanceStatus.WARNING -> p.warning
-                AttendanceStatus.DANGER -> p.primary
+                AttendanceStatus.DANGER -> p.error
             }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                    .clip(PrecisionRadii.Inner)
                     .background(p.surfaceRecessed)
+                    .border(1.dp, p.outline, PrecisionRadii.Inner)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PrecisionDottedDivider()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "WHAT-IF SIMULATOR",
-                            style = PrecisionType.MonoXs,
-                            color = p.onSurfaceMuted
-                        )
-                        Text(
-                            text = String.format(
-                                Locale.US,
-                                "Projected: %.1f%% · %s",
-                                projected.percentage,
-                                projected.status.label
-                            ),
-                            style = PrecisionType.MonoXs,
-                            color = projColor
-                        )
-                    }
+                    Text(
+                        text = "What-If Simulator",
+                        style = PrecisionType.BodySm,
+                        color = p.onSurfaceMuted
+                    )
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "Projected: %.1f%% · %s",
+                            projected.percentage,
+                            projected.status.label
+                        ),
+                        style = PrecisionType.MonoXs,
+                        color = projColor
+                    )
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        PrecisionSimButton(
-                            label = "-1",
-                            textColor = p.onSurface,
-                            onClick = {
-                                if (extraBunk > 0) extraBunk--
-                                else if (extraAttend > 0) extraAttend--
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PrecisionSimButton(
-                            label = "+1 Attend",
-                            textColor = p.safe,
-                            onClick = { extraAttend++ },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PrecisionSimButton(
-                            label = "+1 Bunk",
-                            textColor = p.warning,
-                            onClick = { extraBunk++ },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PrecisionSimButton(
-                            label = "Reset",
-                            textColor = p.onSurfaceMuted,
-                            onClick = {
-                                extraAttend = 0
-                                extraBunk = 0
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PrecisionSimButton(
+                        label = "Undo",
+                        textColor = p.onSurface,
+                        onClick = {
+                            if (extraBunk > 0) extraBunk--
+                            else if (extraAttend > 0) extraAttend--
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    PrecisionSimButton(
+                        label = "+1 Attend",
+                        textColor = p.safe,
+                        onClick = { extraAttend++ },
+                        modifier = Modifier.weight(1f)
+                    )
+                    PrecisionSimButton(
+                        label = "+1 Bunk",
+                        textColor = p.warning,
+                        onClick = { extraBunk++ },
+                        modifier = Modifier.weight(1f)
+                    )
+                    PrecisionSimButton(
+                        label = "Reset",
+                        textColor = p.onSurfaceMuted,
+                        onClick = {
+                            extraAttend = 0
+                            extraBunk = 0
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-                    if (extraAttend > 0 || extraBunk > 0) {
-                        Text(
-                            text = "+$extraAttend attend · +$extraBunk bunk → ${projected.message}",
-                            style = PrecisionType.MonoXs,
-                            color = p.onSurfaceMuted
-                        )
-                    } else if (subject.faculty.isNotBlank()) {
-                        Text(
-                            text = "FACULTY: ${subject.faculty}",
-                            style = PrecisionType.MonoXs,
-                            color = p.onSurfaceTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                if (extraAttend > 0 || extraBunk > 0) {
+                    Text(
+                        text = "+$extraAttend attend · +$extraBunk bunk → ${projected.message}",
+                        style = PrecisionType.BodySm,
+                        color = p.onSurface
+                    )
+                } else if (subject.faculty.isNotBlank()) {
+                    Text(
+                        text = "Faculty: ${subject.faculty}",
+                        style = PrecisionType.BodySm,
+                        color = p.onSurfaceMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -652,15 +641,15 @@ internal fun PrecisionFilterTab(
     Box(
         modifier = modifier
             .clip(PrecisionRadii.Track)
-            .background(if (selected) p.secondary else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (selected) p.primaryTint else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(vertical = 8.dp, horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = PrecisionType.MonoXs,
-            color = if (selected) p.onSecondary else p.onSurfaceMuted,
+            color = if (selected) p.primary else p.onSurfaceMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
@@ -677,21 +666,21 @@ internal fun PrecisionErrorBanner(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(PrecisionRadii.Control)
-            .background(p.primaryTint)
-            .border(1.dp, p.error, PrecisionRadii.Control)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .clip(PrecisionRadii.Inner)
+            .background(p.error.copy(alpha = 0.12f))
+            .border(1.dp, p.error.copy(alpha = 0.4f), PrecisionRadii.Inner)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = message,
-            style = PrecisionType.MonoXs,
+            style = PrecisionType.BodySm,
             color = p.onSurface,
             modifier = Modifier.weight(1f).padding(end = 8.dp)
         )
         Text(
-            text = "DISMISS",
+            text = "Dismiss",
             style = PrecisionType.MonoXs,
             color = p.error,
             modifier = Modifier.clickable(onClick = onDismiss)

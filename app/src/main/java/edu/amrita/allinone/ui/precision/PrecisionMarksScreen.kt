@@ -158,19 +158,19 @@ fun PrecisionMarksScreen(
                         modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("COURSES", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                        Text("Courses", style = PrecisionType.BodySm, color = p.onSurfaceMuted)
                         Text(
                             text = String.format(Locale.US, "%02d", groups.size),
                             style = PrecisionType.DotLg,
                             color = p.onSurface
                         )
                     }
-                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(p.outlineStrong))
+                    Box(modifier = Modifier.width(0.75.dp).fillMaxHeight().background(p.outline))
                     Column(
                         modifier = Modifier.weight(1f).padding(start = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("GRADED", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                        Text("Graded", style = PrecisionType.BodySm, color = p.onSurfaceMuted)
                         Text(
                             text = String.format(Locale.US, "%02d", totalAssessments),
                             style = PrecisionType.DotLg,
@@ -187,13 +187,13 @@ fun PrecisionMarksScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(PrecisionRadii.Control)
-                            .background(p.surfaceRecessed)
+                            .background(p.surfaceContainer)
                             .border(1.dp, p.outline, PrecisionRadii.Control)
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         PrecisionFilterTab(
-                            label = "ALL",
+                            label = "All",
                             selected = state.marksTierFilter == null,
                             onClick = { vm.setMarksTierFilter(null) },
                             modifier = Modifier.weight(1f)
@@ -340,27 +340,27 @@ private fun PrecisionCourseMarksRow(
                     when (group.tier) {
                         MarksTier.EXCELLENT -> PrecisionTag(
                             text = "≥90%",
-                            containerColor = p.secondary,
-                            contentColor = p.onSecondary,
-                            borderColor = null
+                            containerColor = p.safe.copy(alpha = 0.14f),
+                            contentColor = p.safe,
+                            borderColor = p.safe.copy(alpha = 0.35f)
                         )
                         MarksTier.GOOD -> PrecisionTag(
                             text = "75–89%",
-                            containerColor = p.surface,
-                            contentColor = p.onSurface,
-                            borderColor = p.outlineStrong
+                            containerColor = p.primaryTint,
+                            contentColor = p.primary,
+                            borderColor = p.primary.copy(alpha = 0.35f)
                         )
                         MarksTier.AVERAGE -> PrecisionTag(
                             text = "60–74%",
-                            containerColor = p.surface,
+                            containerColor = p.warning.copy(alpha = 0.14f),
                             contentColor = p.warning,
-                            borderColor = p.warning
+                            borderColor = p.warning.copy(alpha = 0.35f)
                         )
                         MarksTier.NEEDS_ATTENTION -> PrecisionTag(
                             text = "<60%",
-                            containerColor = p.primary,
-                            contentColor = p.onPrimary,
-                            borderColor = null
+                            containerColor = p.error.copy(alpha = 0.14f),
+                            contentColor = p.error,
+                            borderColor = p.error.copy(alpha = 0.35f)
                         )
                     }
                 }
@@ -389,13 +389,13 @@ private fun PrecisionCourseMarksRow(
 
         AnimatedVisibility(visible = expanded) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Recessed Dotted-Divided Tabular Ledger
+                // Recessed Inner Rounded Ledger (14dp corners — never pill-clipped!)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(PrecisionRadii.Control)
+                        .clip(PrecisionRadii.Inner)
                         .background(p.surfaceRecessed)
-                        .border(1.dp, p.outline, PrecisionRadii.Control)
+                        .border(1.dp, p.outline, PrecisionRadii.Inner)
                 ) {
                     group.assessments.forEachIndexed { i, item ->
                         if (i > 0) PrecisionDottedDivider()
@@ -411,31 +411,34 @@ private fun PrecisionCourseMarksRow(
                 ) {
                     Row(
                         modifier = Modifier
+                            .clip(PrecisionRadii.Control)
+                            .background(p.surfaceRecessed)
+                            .border(1.dp, p.outline, PrecisionRadii.Control)
                             .clickable(onClick = onEditWeights)
-                            .padding(vertical = 2.dp),
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = null,
-                            tint = p.onSurfaceMuted,
+                            tint = p.primary,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "COUNT OUT OF",
+                            text = "Count Out Of",
                             style = PrecisionType.MonoXs,
-                            color = p.onSurfaceMuted
+                            color = p.onSurface
                         )
                     }
                     if (group.hasCustomMax) {
                         Text(
-                            text = "RESET",
-                            style = PrecisionType.MonoXs.copy(textDecoration = TextDecoration.Underline),
-                            color = p.onSurfaceMuted,
+                            text = "Reset",
+                            style = PrecisionType.MonoXs,
+                            color = p.error,
                             modifier = Modifier
                                 .clickable(onClick = onResetWeights)
-                                .padding(vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
                         )
                     }
                 }

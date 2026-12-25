@@ -68,6 +68,7 @@ data class PrecisionColors(
 object PrecisionRadii {
     val Track = RoundedCornerShape(999.dp)
     val Control = RoundedCornerShape(999.dp)
+    val Inner = RoundedCornerShape(14.dp)
     val Card = RoundedCornerShape(20.dp)
     val Panel = RoundedCornerShape(24.dp)
 }

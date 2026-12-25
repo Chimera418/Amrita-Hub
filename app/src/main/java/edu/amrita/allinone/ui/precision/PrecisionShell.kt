@@ -1,7 +1,11 @@
 package edu.amrita.allinone.ui.precision
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -96,6 +100,17 @@ fun PrecisionAppShell(
 ) {
     val p = PrecisionTheme.colors
     val context = LocalContext.current
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !p.isDark
+                controller.isAppearanceLightNavigationBars = !p.isDark
+            }
+        }
+    }
     val showProgress = portalState.isSyncing || feedbackState.isRunning
 
     val title = when {
