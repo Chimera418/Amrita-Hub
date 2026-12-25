@@ -61,7 +61,9 @@ data class GpaSummary(
     val usesPreviousInputs: Boolean
 )
 
-private val GLUED_COURSE_CODE_RE = Regex("^([0-9]{2}[A-Za-z]{2,5}[0-9]{3}[A-Za-z0-9]?)[\\s\\-:]*([A-Za-z].+)$")
+// Only capture an optional 1-letter suffix (e.g. "25CSA501A Data...") when followed by whitespace/separator,
+// so glued portal strings like "22AIE201Fundamentals of AI" never eat the first letter of the course name.
+private val GLUED_COURSE_CODE_RE = Regex("^([0-9]{2}[A-Za-z]{2,5}[0-9]{3,4}(?:[A-Za-z](?=[\\s\\-:]))?)[\\s\\-:]*([A-Za-z].+)$")
 
 /**
  * Splits glued portal course strings like "22AIE301Probabilistic Reasoning" into

@@ -22,8 +22,8 @@ android {
         applicationId = "edu.amrita.allinone"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.4.1"
+        versionCode = 10
+        versionName = "1.4.2"
 
         // Configure in android-app/local.properties (kept out of Git):
         // DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...

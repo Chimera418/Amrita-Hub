@@ -60,6 +60,8 @@ public final class PortalBrowserActivity extends Activity {
     private static final String AUMS_BLR_HOST = "aumsblr.amrita.edu";
     private static final String CHROME_UA = "Mozilla/5.0 (Linux; Android 10; K) "
             + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+    private static final String DESKTOP_CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView webView;
@@ -273,7 +275,7 @@ public final class PortalBrowserActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(false);
-        settings.setUserAgentString(CHROME_UA);
+        settings.setUserAgentString("aums".equals(mode) ? DESKTOP_CHROME_UA : CHROME_UA);
         if ("aums".equals(mode)) {
             settings.setUseWideViewPort(true);
             settings.setLoadWithOverviewMode(true);
