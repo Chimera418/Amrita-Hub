@@ -29,6 +29,14 @@ data class AttendanceSubject(
     val portalPercentage: Double
 )
 
+data class AbsentPeriodEntry(
+    val date: String,
+    val course: String,
+    val period: String,
+    val status: String, // "Absent" or "OD" (Approved OD overrides Absent)
+    val odName: String = ""
+)
+
 data class AttendanceMetrics(
     val effectivePresent: Int,
     val effectiveTotal: Int,
@@ -128,4 +136,22 @@ fun computeAttendanceMetrics(
             message = "Attend $needToAttend consecutive $noun to reach ${minAttendancePercent}%"
         )
     }
+}
+
+/**
+ * Exact integer check (adapted from ash0729/amrita-attendance AlertRules.java, MIT License):
+ * Returns true if the student is currently >= [targetPercent]%, but missing 1 more class
+ * will drop them strictly below [targetPercent]%.
+ */
+fun isOneAbsenceFromShortage(
+    subject: AttendanceSubject,
+    targetPercent: Int = 75,
+    includeMedical: Boolean = false
+): Boolean {
+    val total = subject.total
+    if (total <= 0) return false
+    val effectivePresent = (subject.present + subject.dutyLeave + (if (includeMedical) subject.medical else 0))
+        .coerceIn(0, total)
+    val t = targetPercent.coerceIn(50, 99).toLong()
+    return 100L * effectivePresent >= t * total && 100L * effectivePresent < t * (total + 1L)
 }

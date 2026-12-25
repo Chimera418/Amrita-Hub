@@ -61,12 +61,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.TrackChanges
+import edu.amrita.allinone.data.CourseCatalog
 import edu.amrita.allinone.model.AmritaGrade
 import edu.amrita.allinone.model.AumsSemesterRecord
 import edu.amrita.allinone.model.GpaCourseEntry
 import edu.amrita.allinone.model.GpaSummary
 import edu.amrita.allinone.model.buildGpaEntriesForTerm
 import edu.amrita.allinone.model.computeGpaSummary
+import edu.amrita.allinone.model.computeTargetCgpaPlan
 import edu.amrita.allinone.model.formatCredits
 import edu.amrita.allinone.ui.PortalUiState
 import edu.amrita.allinone.ui.PortalViewModel
@@ -150,6 +153,7 @@ fun GpaCalculatorScreen(
     var showAddCourseDialog by rememberSaveable { mutableStateOf(false) }
     var showGradeScaleDialog by rememberSaveable { mutableStateOf(false) }
     var showPrevCgpaDialog by rememberSaveable { mutableStateOf(false) }
+    var showTargetCgpaDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showAddCourseDialog) {
         AddCustomCourseDialog(
@@ -163,6 +167,15 @@ fun GpaCalculatorScreen(
 
     if (showGradeScaleDialog) {
         GradeScaleDialog(onDismiss = { showGradeScaleDialog = false })
+    }
+
+    if (showTargetCgpaDialog) {
+        TargetCgpaSolverDialog(
+            baseCgpa = state.gpaPreviousCgpa.toDoubleOrNull() ?: summary.cgpa,
+            baseCredits = state.gpaPreviousCredits.toDoubleOrNull() ?: summary.cumulativeCredits,
+            defaultNextSemCredits = if (summary.semesterCredits > 0.0) formatCredits(summary.semesterCredits) else "22",
+            onDismiss = { showTargetCgpaDialog = false }
+        )
     }
 
     if (showPrevCgpaDialog) {
@@ -258,6 +271,14 @@ fun GpaCalculatorScreen(
                         } else {
                             AssistChipDefaults.assistChipColors()
                         }
+                    )
+
+                    AssistChip(
+                        onClick = { showTargetCgpaDialog = true },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.TrackChanges, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text("Target CGPA", maxLines = 1) }
                     )
 
                     AssistChip(
@@ -964,7 +985,7 @@ private fun M3AumsSemesterSection(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                text = g.name.ifBlank { g.code },
+                                text = CourseCatalog.resolveTitle(g.code, g.name),
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -993,7 +1014,7 @@ private fun M3AumsSemesterSection(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                text = r.name.ifBlank { r.code },
+                                text = CourseCatalog.resolveTitle(r.code, r.name),
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1014,4 +1035,101 @@ private fun M3AumsSemesterSection(
             }
         }
     }
+}
+
+@Composable
+private fun TargetCgpaSolverDialog(
+    baseCgpa: Double,
+    baseCredits: Double,
+    defaultNextSemCredits: String,
+    onDismiss: () -> Unit
+) {
+    var targetText by remember { mutableStateOf("8.5") }
+    var nextCrText by remember { mutableStateOf(defaultNextSemCredits) }
+    var remSemsText by remember { mutableStateOf("2") }
+
+    val plan = computeTargetCgpaPlan(
+        currentCgpa = baseCgpa,
+        completedCredits = baseCredits,
+        targetCgpa = targetText.toDoubleOrNull() ?: Double.NaN,
+        nextSemCredits = nextCrText.toDoubleOrNull() ?: Double.NaN,
+        remainingSemesters = remSemsText.toIntOrNull() ?: 1
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Target CGPA Solver") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Current base: ${String.format(Locale.US, "%.2f", baseCgpa)} CGPA over ${formatCredits(baseCredits)} credits",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = targetText,
+                    onValueChange = { targetText = it.filter { c -> c.isDigit() || c == '.' }.take(5) },
+                    label = { Text("Target CGPA (0–10)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = nextCrText,
+                    onValueChange = { nextCrText = it.filter { c -> c.isDigit() || c == '.' }.take(5) },
+                    label = { Text("Credits per Upcoming Semester") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = remSemsText,
+                    onValueChange = { remSemsText = it.filter { c -> c.isDigit() }.take(2) },
+                    label = { Text("Remaining Semesters") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (plan != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            val nextText = when {
+                                plan.requiredNextSemSgpa <= 0.0 -> "Already achieved!"
+                                plan.reachableNextSem -> "Next semester SGPA needed: ${String.format(Locale.US, "%.2f", plan.requiredNextSemSgpa)}"
+                                else -> "Next semester: ${String.format(Locale.US, "%.2f", plan.requiredNextSemSgpa)} (exceeds 10.0)"
+                            }
+                            Text(
+                                text = nextText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (plan.reachableNextSem) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            )
+                            if (plan.remainingSemesters > 1) {
+                                val avgText = when {
+                                    plan.requiredAvgRemainingSgpa <= 0.0 -> "Already achieved across ${plan.remainingSemesters} semesters"
+                                    plan.reachableAcrossRemaining -> "Average over ${plan.remainingSemesters} semesters: ${String.format(Locale.US, "%.2f", plan.requiredAvgRemainingSgpa)} SGPA"
+                                    else -> "Over ${plan.remainingSemesters} semesters: ${String.format(Locale.US, "%.2f", plan.requiredAvgRemainingSgpa)} (not reachable)"
+                                }
+                                Text(
+                                    text = avgText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (plan.reachableAcrossRemaining) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }

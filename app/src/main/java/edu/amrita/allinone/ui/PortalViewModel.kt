@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import edu.amrita.allinone.data.AllInOnePrefs
+import edu.amrita.allinone.data.CourseCatalog
 import edu.amrita.allinone.engine.AmritaPortalEngine
 import edu.amrita.allinone.engine.AppUpdateChecker
 import edu.amrita.allinone.engine.AppUpdateInfo
@@ -127,6 +128,9 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<PortalUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            CourseCatalog.warmUp(application.applicationContext)
+        }
         checkForAppUpdate(silent = true)
         PortalSyncScheduler.reschedule(application.applicationContext, prefs)
         silentRefreshIfStale()

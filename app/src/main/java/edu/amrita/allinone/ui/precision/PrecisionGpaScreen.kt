@@ -38,11 +38,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import edu.amrita.allinone.data.CourseCatalog
 import edu.amrita.allinone.model.AmritaGrade
 import edu.amrita.allinone.model.AumsSemesterRecord
 import edu.amrita.allinone.model.GpaCourseEntry
 import edu.amrita.allinone.model.buildGpaEntriesForTerm
 import edu.amrita.allinone.model.computeGpaSummary
+import edu.amrita.allinone.model.computeTargetCgpaPlan
 import edu.amrita.allinone.model.formatCredits
 import edu.amrita.allinone.ui.PortalUiState
 import edu.amrita.allinone.ui.PortalViewModel
@@ -131,6 +133,7 @@ fun PrecisionGpaScreen(
     var showAddCourseDialog by rememberSaveable { mutableStateOf(false) }
     var showPrevCgpaDialog by rememberSaveable { mutableStateOf(false) }
     var showScaleDialog by rememberSaveable { mutableStateOf(false) }
+    var showTargetCgpaDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showAddCourseDialog) {
         var code by remember { mutableStateOf("") }
@@ -197,6 +200,77 @@ fun PrecisionGpaScreen(
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showPrevCgpaDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showTargetCgpaDialog) {
+        var targetText by remember { mutableStateOf("8.5") }
+        var nextCrText by remember {
+            val guess = if (summary.semesterCredits > 0.0) formatCredits(summary.semesterCredits) else "22"
+            mutableStateOf(guess)
+        }
+        var remSemsText by remember { mutableStateOf("2") }
+
+        val baseCgpa = state.gpaPreviousCgpa.toDoubleOrNull() ?: summary.cgpa
+        val baseCreds = state.gpaPreviousCredits.toDoubleOrNull() ?: summary.cumulativeCredits
+        val plan = computeTargetCgpaPlan(
+            currentCgpa = baseCgpa,
+            completedCredits = baseCreds,
+            targetCgpa = targetText.toDoubleOrNull() ?: Double.NaN,
+            nextSemCredits = nextCrText.toDoubleOrNull() ?: Double.NaN,
+            remainingSemesters = remSemsText.toIntOrNull() ?: 1
+        )
+
+        AlertDialog(
+            onDismissRequest = { showTargetCgpaDialog = false },
+            title = { Text("Target CGPA Solver") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Base: ${String.format(Locale.US, "%.2f", baseCgpa)} CGPA over ${formatCredits(baseCreds)} cr",
+                        style = PrecisionType.MonoXs,
+                        color = p.onSurfaceMuted
+                    )
+                    OutlinedTextField(
+                        value = targetText,
+                        onValueChange = { targetText = it.filter { c -> c.isDigit() || c == '.' }.take(5) },
+                        label = { Text("Target CGPA (0–10)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    OutlinedTextField(
+                        value = nextCrText,
+                        onValueChange = { nextCrText = it.filter { c -> c.isDigit() || c == '.' }.take(5) },
+                        label = { Text("Credits per Upcoming Semester") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    OutlinedTextField(
+                        value = remSemsText,
+                        onValueChange = { remSemsText = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("Remaining Semesters") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    if (plan != null) {
+                        val nextMsg = when {
+                            plan.requiredNextSemSgpa <= 0.0 -> "Already achieved!"
+                            plan.reachableNextSem -> "Next sem SGPA needed: ${String.format(Locale.US, "%.2f", plan.requiredNextSemSgpa)}"
+                            else -> "Next sem: ${String.format(Locale.US, "%.2f", plan.requiredNextSemSgpa)} (exceeds 10.0)"
+                        }
+                        val avgMsg = when {
+                            plan.requiredAvgRemainingSgpa <= 0.0 -> "Already achieved across ${plan.remainingSemesters} sems"
+                            plan.reachableAcrossRemaining -> "Avg over ${plan.remainingSemesters} sems: ${String.format(Locale.US, "%.2f", plan.requiredAvgRemainingSgpa)} SGPA"
+                            else -> "Avg over ${plan.remainingSemesters} sems: ${String.format(Locale.US, "%.2f", plan.requiredAvgRemainingSgpa)} (unreachable)"
+                        }
+                        Text(nextMsg, style = PrecisionType.BodySm, color = if (plan.reachableNextSem) p.primary else p.error)
+                        if (plan.remainingSemesters > 1) {
+                            Text(avgMsg, style = PrecisionType.BodySm, color = if (plan.reachableAcrossRemaining) p.onSurface else p.error)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTargetCgpaDialog = false }) { Text("Close") } }
         )
     }
 
@@ -311,6 +385,16 @@ fun PrecisionGpaScreen(
                             style = PrecisionType.MonoXs,
                             color = if (summary.usesPreviousInputs) p.primary else p.onSurfaceMuted
                         )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(PrecisionRadii.Control)
+                            .background(p.surfaceContainer)
+                            .border(1.dp, p.outline, PrecisionRadii.Control)
+                            .clickable { showTargetCgpaDialog = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text("TARGET", style = PrecisionType.MonoXs, color = p.primary)
                     }
                     Box(
                         modifier = Modifier
@@ -594,7 +678,7 @@ private fun PrecisionAumsSemesterRow(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                text = g.name.ifBlank { g.code },
+                                text = CourseCatalog.resolveTitle(g.code, g.name),
                                 style = PrecisionType.BodySm,
                                 color = p.onSurface,
                                 maxLines = 1,
@@ -623,7 +707,7 @@ private fun PrecisionAumsSemesterRow(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
-                                text = r.name.ifBlank { r.code },
+                                text = CourseCatalog.resolveTitle(r.code, r.name),
                                 style = PrecisionType.BodySm,
                                 color = p.onSurface,
                                 maxLines = 1,

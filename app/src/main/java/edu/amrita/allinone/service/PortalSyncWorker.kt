@@ -24,6 +24,7 @@ import edu.amrita.allinone.model.SyncChangeEntry
 import edu.amrita.allinone.model.computeAttendanceDiffs
 import edu.amrita.allinone.model.computeNewMarkDiffs
 import edu.amrita.allinone.model.formatMarksNumber
+import edu.amrita.allinone.model.isOneAbsenceFromShortage
 import edu.amrita.feedbackautomater.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -173,6 +174,32 @@ class PortalSyncJobService : JobService() {
                 title = "Attendance dropped below ${prefs.minAttendancePercent}%",
                 body = line
             )
+        }
+
+        // "One Absence Away from Shortage" early warning (only for subjects that newly hit the brink)
+        if (prefs.notifyShortage && att.subjects.isNotEmpty()) {
+            val prevBrinkKeys = prevAttSubjects
+                .filter { isOneAbsenceFromShortage(it, prefs.minAttendancePercent, prefs.includeMedicalLeave) }
+                .map { it.courseCode.ifBlank { it.courseName }.uppercase(Locale.ROOT) }
+                .toSet()
+            val newlyOnBrink = att.subjects.filter { subj ->
+                val key = subj.courseCode.ifBlank { subj.courseName }.uppercase(Locale.ROOT)
+                key !in prevBrinkKeys && isOneAbsenceFromShortage(subj, prefs.minAttendancePercent, prefs.includeMedicalLeave)
+            }
+            if (newlyOnBrink.isNotEmpty()) {
+                val line = newlyOnBrink.joinToString(", ") { s ->
+                    val label = s.courseCode.ifBlank { s.courseName }
+                    val eff = (s.present + s.dutyLeave + (if (prefs.includeMedicalLeave) s.medical else 0)).coerceIn(0, s.total)
+                    val pct = if (s.total > 0) (eff * 100.0) / s.total else 0.0
+                    "$label (${String.format(Locale.US, "%.1f%%", pct)})"
+                }
+                PortalSyncNotificationHelper.notify(
+                    context = applicationContext,
+                    id = 4104,
+                    title = "1 absence away from ${prefs.minAttendancePercent}% shortage",
+                    body = line
+                )
+            }
         }
 
         if (prefs.notifyNewMarks && markDiffs.isNotEmpty()) {

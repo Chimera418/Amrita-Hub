@@ -516,6 +516,121 @@
     return byTerm;
   }
 
+  /**
+   * Attendance > Absent Report (/client/absent-report):
+   * Outer table has one row per course, each holding an inner table of dates & periods.
+   * Flattens into [{date, course, period, status: "Absent"}] (adapted from ash0729/amrita-attendance, MIT).
+   */
+  function extractAbsentReportRows(doc) {
+    if (!doc) return [];
+    const cleanCell = t => String(t || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    const outer = Array.from(doc.querySelectorAll("table")).find(
+      t => !(t.parentElement && t.parentElement.closest("table")) && t.querySelector("table")
+    );
+    if (!outer) return [];
+    const headRow = Array.from(outer.querySelectorAll("tr")).find(tr => tr.closest("table") === outer);
+    const heads = headRow ? Array.from(headRow.children, c => cleanCell(c.innerText || c.textContent).toLowerCase()) : [];
+    const courseCol = heads.findIndex(h => h.includes("course"));
+    const rows = [];
+    outer.querySelectorAll("tr").forEach(tr => {
+      if (tr.closest("table") !== outer || rows.length >= 400) return;
+      const inner = tr.querySelector("table");
+      if (!inner) return;
+      const cells = Array.from(tr.children);
+      const course = cleanCell((cells[courseCol >= 0 ? courseCol : 2] || cells[0] || {}).innerText || (cells[courseCol >= 0 ? courseCol : 2] || cells[0] || {}).textContent);
+      const innerRows = Array.from(inner.querySelectorAll("tr"));
+      const ih = innerRows.length ? Array.from(innerRows[0].children, c => cleanCell(c.innerText || c.textContent).toLowerCase()) : [];
+      const dc = ih.findIndex(h => h.includes("date"));
+      const pc = ih.findIndex(h => h.includes("period") || h.includes("hour"));
+      innerRows.slice(1).forEach(r => {
+        const c = Array.from(r.children, x => cleanCell(x.innerText || x.textContent));
+        const date = c[dc >= 0 ? dc : 1];
+        if (date) {
+          rows.push({
+            date,
+            course,
+            period: pc >= 0 ? (c[pc] || "") : "",
+            status: "Absent",
+            odName: ""
+          });
+        }
+      });
+    });
+    return rows;
+  }
+
+  /**
+   * Approved ODs (/client/leave-list): extracts approved duty-leave (date, period, odName) entries.
+   * Yellow (Approved OD) always overrides Red (Absent) for the same (date, period).
+   */
+  function extractApprovedOdRows(doc) {
+    if (!doc) return [];
+    const cleanCell = t => String(t || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    const out = [];
+    for (const table of Array.from(doc.querySelectorAll("table"))) {
+      const trs = Array.from(table.querySelectorAll("tr"));
+      if (trs.length < 2) continue;
+      const heads = Array.from(trs[0].children, c => cleanCell(c.innerText || c.textContent).toLowerCase());
+      const dateCol = heads.findIndex(h => h.includes("date"));
+      const periodCol = heads.findIndex(h => h.includes("period") || h.includes("hour") || h.includes("slot"));
+      const nameCol = heads.findIndex(h => h.includes("od") || h.includes("leave") || h.includes("reason") || h.includes("name") || h.includes("event"));
+      if (dateCol < 0) continue;
+      for (const tr of trs.slice(1)) {
+        const c = Array.from(tr.children, x => cleanCell(x.innerText || x.textContent));
+        const date = c[dateCol] || "";
+        if (!date) continue;
+        const rawPeriods = periodCol >= 0 ? (c[periodCol] || "") : "";
+        const odName = nameCol >= 0 ? (c[nameCol] || "Approved OD") : "Approved OD";
+        const periods = rawPeriods.split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
+        if (periods.length) {
+          periods.forEach(p => out.push({ date, period: p, odName }));
+        } else {
+          out.push({ date, period: "", odName });
+        }
+      }
+    }
+    return out;
+  }
+
+  function mergeAbsentAndOd(absentRows, odRows) {
+    const odMap = new Map();
+    (odRows || []).forEach(od => {
+      const key = (od.date + "|" + (od.period || "")).toLowerCase();
+      odMap.set(key, od.odName || "Approved OD");
+    });
+    return (absentRows || []).map(row => {
+      const exactKey = (row.date + "|" + (row.period || "")).toLowerCase();
+      const dayKey = (row.date + "|").toLowerCase();
+      const odName = odMap.get(exactKey) || odMap.get(dayKey) || "";
+      if (odName) {
+        return Object.assign({}, row, { status: "OD", odName });
+      }
+      return row;
+    });
+  }
+
+  function fetchAbsentAndOd(activeTermId) {
+    const parser = new DOMParser();
+    const absentUrl = activeTermId
+      ? "/client/absent-report?academic_term_id=" + encodeURIComponent(activeTermId)
+      : "/client/absent-report";
+    const fetchPage = (url) => {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+      return fetch(url, { credentials: "include", signal: ctrl ? ctrl.signal : undefined })
+        .then(r => (r && r.ok ? r.text() : null))
+        .catch(() => null)
+        .finally(() => { if (timer) clearTimeout(timer); });
+    };
+    return Promise.all([fetchPage(absentUrl), fetchPage("/client/leave-list")])
+      .then(([absentHtml, leaveHtml]) => {
+        const absentRows = absentHtml ? extractAbsentReportRows(parser.parseFromString(absentHtml, "text/html")) : [];
+        const odRows = leaveHtml ? extractApprovedOdRows(parser.parseFromString(leaveHtml, "text/html")) : [];
+        return mergeAbsentAndOd(absentRows, odRows);
+      })
+      .catch(() => []);
+  }
+
   async function attendance() {
     const key = "attendance|" + location.href;
     if (sentKeys[key] || inFlight[key]) return;
@@ -535,9 +650,10 @@
       setStatus(t.ids.length > 1
         ? ("Found " + rows.length + " courses — syncing " + t.ids.length + " terms…")
         : ("Found " + rows.length + " courses…"));
-      const [, byTerm] = await Promise.all([
+      const [, byTerm, absentRows] = await Promise.all([
         getStudent(),
-        fetchAllTermsParallel("/client/class-attendance", t, rows, extractAttendanceRows)
+        fetchAllTermsParallel("/client/class-attendance", t, rows, extractAttendanceRows),
+        fetchAbsentAndOd(t.activeId)
       ]);
       deliver("attendance", {
         rows,
@@ -546,7 +662,8 @@
         sel: t.selected,
         activeId: t.activeId,
         term: currentTermName(),
-        byTerm
+        byTerm,
+        absentRows
       });
     } catch (_) {
       deliver("attendance", {

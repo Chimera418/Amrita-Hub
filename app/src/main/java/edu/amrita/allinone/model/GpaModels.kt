@@ -1,5 +1,6 @@
 package edu.amrita.allinone.model
 
+import edu.amrita.allinone.data.CourseCatalog
 import java.util.Locale
 
 /**
@@ -19,7 +20,8 @@ enum class AmritaGrade(
     C("C", 6.0, "Average"),
     P("P", 5.0, "Pass"),
     F("F", 0.0, "Fail"),
-    FA("FA", 0.0, "Attendance Fail");
+    FA("FA", 0.0, "Attendance Fail"),
+    I("I", 0.0, "Incomplete");
 
     companion object {
         fun fromNameOrLabel(raw: String?): AmritaGrade? {
@@ -124,7 +126,7 @@ fun buildGpaEntriesForTerm(
         entries[key] = GpaCourseEntry(
             courseKey = key,
             courseCode = cleanCode,
-            courseName = cleanName.ifBlank { cleanCode },
+            courseName = CourseCatalog.resolveTitle(cleanCode, cleanName).ifBlank { cleanCode },
             credits = credits,
             grade = grade,
             isCustom = false
@@ -199,4 +201,48 @@ fun formatCredits(value: Double): String {
     } else {
         String.format(Locale.US, "%.1f", value)
     }
+}
+
+data class TargetCgpaPlan(
+    val targetCgpa: Double,
+    val requiredNextSemSgpa: Double,
+    val reachableNextSem: Boolean,
+    val remainingSemesters: Int,
+    val requiredAvgRemainingSgpa: Double,
+    val reachableAcrossRemaining: Boolean
+)
+
+/**
+ * Reverse-solves the required SGPA to achieve [targetCgpa] given [currentCgpa] over [completedCredits],
+ * both for the single upcoming semester ([nextSemCredits]) and averaged across [remainingSemesters].
+ */
+fun computeTargetCgpaPlan(
+    currentCgpa: Double,
+    completedCredits: Double,
+    targetCgpa: Double,
+    nextSemCredits: Double,
+    remainingSemesters: Int
+): TargetCgpaPlan? {
+    if (!currentCgpa.isFinite() || currentCgpa !in 0.0..10.0) return null
+    if (!targetCgpa.isFinite() || targetCgpa !in 0.0..10.0) return null
+    if (!completedCredits.isFinite() || completedCredits < 0.0) return null
+    if (!nextSemCredits.isFinite() || nextSemCredits <= 0.0) return null
+    val remSems = remainingSemesters.coerceIn(1, 12)
+
+    val currentWeighted = currentCgpa * completedCredits
+    val nextTotalCredits = completedCredits + nextSemCredits
+    val reqNext = ((targetCgpa * nextTotalCredits) - currentWeighted) / nextSemCredits
+
+    val multiCredits = nextSemCredits * remSems
+    val multiTotalCredits = completedCredits + multiCredits
+    val reqAvg = ((targetCgpa * multiTotalCredits) - currentWeighted) / multiCredits
+
+    return TargetCgpaPlan(
+        targetCgpa = targetCgpa,
+        requiredNextSemSgpa = reqNext,
+        reachableNextSem = reqNext <= 10.0,
+        remainingSemesters = remSems,
+        requiredAvgRemainingSgpa = reqAvg,
+        reachableAcrossRemaining = reqAvg <= 10.0
+    )
 }
