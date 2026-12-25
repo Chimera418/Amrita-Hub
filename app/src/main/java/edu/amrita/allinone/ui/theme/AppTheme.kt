@@ -42,8 +42,8 @@ enum class UiStyle(
     ),
     PRECISION(
         storageKey = "precision",
-        label = "Precision UI",
-        subtitle = "Non-M3 dot-matrix & hairline interface"
+        label = "Glass UI",
+        subtitle = "Tactile soft-glass surfaces & floating pill bar"
     );
 
     companion object {

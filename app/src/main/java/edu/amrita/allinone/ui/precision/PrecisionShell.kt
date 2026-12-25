@@ -34,7 +34,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -52,30 +52,30 @@ import androidx.compose.ui.unit.dp
 import edu.amrita.allinone.model.AcademicTermOption
 import edu.amrita.allinone.ui.PortalUiState
 import edu.amrita.allinone.ui.PortalViewModel
-import edu.amrita.allinone.ui.theme.PrecisionHairline
 import edu.amrita.allinone.ui.theme.PrecisionIconButton
 import edu.amrita.allinone.ui.theme.PrecisionRadii
 import edu.amrita.allinone.ui.theme.PrecisionTheme
 import edu.amrita.allinone.ui.theme.PrecisionType
+import edu.amrita.allinone.ui.theme.glassSurface
 import edu.amrita.feedbackautomater.ui.MainUiState
 import edu.amrita.feedbackautomater.ui.MainViewModel
 import java.util.Locale
 
 private fun compactTermLabel(term: AcademicTermOption?): String {
-    if (term == null) return "TERM"
+    if (term == null) return "Term"
     val raw = term.label.trim()
     val semMatch = Regex("(?:Sem(?:ester)?\\s*0?(\\d+))", RegexOption.IGNORE_CASE).find(raw)
     if (semMatch != null) {
         val num = semMatch.groupValues[1].toIntOrNull()
-        if (num != null) return String.format(Locale.US, "SEM %02d", num)
+        if (num != null) return String.format(Locale.US, "Sem %d", num)
     }
-    return raw.take(10).uppercase(Locale.ROOT)
+    return raw.take(12)
 }
 
 /**
- * Full non-Material 3 Precision / Nothing OS shell:
- * - Sticky 48dp top bar with wordmark/title, [SEM ▾] picker, and 32dp bordered icon buttons
- * - Flat docked 56dp 4-tab bottom bar with 1px top hairline and active accent dot
+ * Glass UI Shell (Tactile Soft-Glass — iOS 18 / Arc restraint):
+ * - Clean translucent top bar with natural title, student subtitle, soft pill term selector & circular glass buttons
+ * - Sleek floating pill bottom navigation bar hovering above the system nav bar
  */
 @Composable
 fun PrecisionAppShell(
@@ -99,11 +99,17 @@ fun PrecisionAppShell(
     val showProgress = portalState.isSyncing || feedbackState.isRunning
 
     val title = when {
-        showSettings -> "SETTINGS"
-        selectedTabIndex == 0 -> "AMRITA HUB"
-        selectedTabIndex == 1 -> "MARKS"
-        selectedTabIndex == 2 -> "GPA CALCULATOR"
-        else -> "FEEDBACK"
+        showSettings -> "Settings"
+        selectedTabIndex == 0 -> "Attendance"
+        selectedTabIndex == 1 -> "Marks"
+        selectedTabIndex == 2 -> "GPA Calculator"
+        else -> "Feedback"
+    }
+
+    val studentSubtitle = remember(portalState.studentName, portalState.studentRoll) {
+        listOf(portalState.studentName.trim(), portalState.studentRoll.trim())
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
     }
 
     val activeTerms: List<AcademicTermOption> = when (selectedTabIndex) {
@@ -121,10 +127,13 @@ fun PrecisionAppShell(
 
     var termMenuOpen by remember { mutableStateOf(false) }
 
-    Scaffold(
-        containerColor = p.surface,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.surface)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top Glass Header
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -134,64 +143,79 @@ fun PrecisionAppShell(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(
-                            text = title,
-                            style = PrecisionType.DotTitle,
-                            color = p.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!showSettings && activeTerms.isNotEmpty() && selectedTabIndex in 0..2) {
-                            Box {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(PrecisionRadii.Control)
-                                        .border(1.dp, p.outline, PrecisionRadii.Control)
-                                        .clickable(enabled = !portalState.isSyncing) { termMenuOpen = true }
-                                        .padding(horizontal = 7.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "[${compactTermLabel(selectedTerm)} ▾]",
-                                        style = PrecisionType.MonoXs,
-                                        color = p.onSurfaceMuted,
-                                        maxLines = 1
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = termMenuOpen,
-                                    onDismissRequest = { termMenuOpen = false }
-                                ) {
-                                    activeTerms.forEach { term ->
-                                        DropdownMenuItem(
-                                            text = { Text(term.label) },
-                                            onClick = {
-                                                termMenuOpen = false
-                                                when (selectedTabIndex) {
-                                                    0 -> portalVm.selectAttendanceTerm(term.id)
-                                                    1 -> portalVm.selectMarksTerm(term.id)
-                                                    2 -> portalVm.selectGpaTerm(term.id)
-                                                }
-                                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                style = PrecisionType.DotTitle,
+                                color = p.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!showSettings && activeTerms.isNotEmpty() && selectedTabIndex in 0..2) {
+                                Box {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(PrecisionRadii.Control)
+                                            .background(p.surfaceContainer)
+                                            .border(1.dp, p.outline, PrecisionRadii.Control)
+                                            .clickable(enabled = !portalState.isSyncing) { termMenuOpen = true }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "${compactTermLabel(selectedTerm)} ▾",
+                                            style = PrecisionType.MonoXs,
+                                            color = p.onSurfaceMuted,
+                                            maxLines = 1
                                         )
+                                    }
+                                    DropdownMenu(
+                                        expanded = termMenuOpen,
+                                        onDismissRequest = { termMenuOpen = false }
+                                    ) {
+                                        activeTerms.forEach { term ->
+                                            DropdownMenuItem(
+                                                text = { Text(term.label) },
+                                                onClick = {
+                                                    termMenuOpen = false
+                                                    when (selectedTabIndex) {
+                                                        0 -> portalVm.selectAttendanceTerm(term.id)
+                                                        1 -> portalVm.selectMarksTerm(term.id)
+                                                        2 -> portalVm.selectGpaTerm(term.id)
+                                                    }
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+                        if (!showSettings && studentSubtitle.isNotEmpty()) {
+                            Text(
+                                text = studentSubtitle,
+                                style = PrecisionType.BodySm,
+                                color = p.onSurfaceMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (!showSettings && (selectedTabIndex == 0 || selectedTabIndex == 1)) {
                             PrecisionIconButton(
@@ -209,8 +233,8 @@ fun PrecisionAppShell(
                                 Icon(
                                     imageVector = if (showSearch) Icons.Rounded.Close else Icons.Rounded.Search,
                                     contentDescription = "Search",
-                                    tint = if (showSearch) p.onSecondary else p.onSurfaceMuted,
-                                    modifier = Modifier.size(16.dp)
+                                    tint = if (showSearch) p.primary else p.onSurfaceMuted,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -224,13 +248,13 @@ fun PrecisionAppShell(
                                 }
                             },
                             enabled = !portalState.isSyncing,
-                            showDot = portalState.isSyncing || portalState.availableUpdate != null
+                            showDot = portalState.isSyncing
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Sync",
                                 tint = p.onSurfaceMuted,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
 
@@ -242,30 +266,30 @@ fun PrecisionAppShell(
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
                                 contentDescription = "Settings",
-                                tint = if (showSettings) p.onSecondary else p.onSurfaceMuted,
-                                modifier = Modifier.size(16.dp)
+                                tint = if (showSettings) p.primary else p.onSurfaceMuted,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
 
-                // Inline Precision Search Field
+                // Inline Soft-Glass Search Field
                 if (showSearch && !showSettings && (selectedTabIndex == 0 || selectedTabIndex == 1)) {
                     val query = if (selectedTabIndex == 0) portalState.attendanceSearch else portalState.marksSearch
-                    val placeholder = if (selectedTabIndex == 0) "SEARCH COURSE, CODE, FACULTY..." else "SEARCH COURSE OR CODE..."
+                    val placeholder = if (selectedTabIndex == 0) "Search course, code, or faculty…" else "Search course or code…"
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
                             .clip(PrecisionRadii.Control)
-                            .background(p.surfaceRecessed)
+                            .background(p.surfaceContainer)
                             .border(1.dp, p.outlineStrong, PrecisionRadii.Control)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(modifier = Modifier.weight(1f)) {
                             if (query.isEmpty()) {
-                                Text(placeholder, style = PrecisionType.MonoXs, color = p.onSurfaceTertiary)
+                                Text(placeholder, style = PrecisionType.BodySm, color = p.onSurfaceTertiary)
                             }
                             BasicTextField(
                                 value = query,
@@ -274,14 +298,14 @@ fun PrecisionAppShell(
                                     else portalVm.setMarksSearch(next)
                                 },
                                 singleLine = true,
-                                textStyle = PrecisionType.MonoSm.copy(color = p.onSurface),
+                                textStyle = PrecisionType.BodyMd.copy(color = p.onSurface),
                                 cursorBrush = SolidColor(p.primary),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
                         if (query.isNotEmpty()) {
                             Text(
-                                text = "CLR",
+                                text = "Clear",
                                 style = PrecisionType.MonoXs,
                                 color = p.primary,
                                 modifier = Modifier.clickable {
@@ -293,30 +317,33 @@ fun PrecisionAppShell(
                     }
                 }
 
-                // Optional Update Strip
+                // Optional Update Banner
                 val pendingUpdate = portalState.availableUpdate
                 if (!showSettings && pendingUpdate != null && !dismissUpdateStrip) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(PrecisionRadii.Control)
                             .background(p.primaryTint)
-                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                            .border(1.dp, p.primary.copy(alpha = 0.35f), PrecisionRadii.Control)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = if (portalState.isDownloadingUpdate)
-                                "DOWNLOADING v${pendingUpdate.latestVersion}..."
+                                "Downloading v${pendingUpdate.latestVersion}…"
                             else
-                                "UPDATE v${pendingUpdate.latestVersion} AVAILABLE",
-                            style = PrecisionType.MonoXs,
+                                "Update v${pendingUpdate.latestVersion} available",
+                            style = PrecisionType.BodySm,
                             color = p.onSurface,
                             modifier = Modifier.weight(1f)
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "INSTALL",
-                                style = PrecisionType.MonoXs,
+                                text = "Install",
+                                style = PrecisionType.MonoSm,
                                 color = p.primary,
                                 modifier = Modifier.clickable(enabled = !portalState.isDownloadingUpdate) {
                                     if (pendingUpdate.isDirectApk) portalVm.downloadAndInstallUpdate()
@@ -327,7 +354,7 @@ fun PrecisionAppShell(
                             )
                             Text(
                                 text = "×",
-                                style = PrecisionType.MonoSm,
+                                style = PrecisionType.MonoMd,
                                 color = p.onSurfaceMuted,
                                 modifier = Modifier.clickable(onClick = onDismissUpdateStrip)
                             )
@@ -339,92 +366,117 @@ fun PrecisionAppShell(
                     LinearProgressIndicator(
                         color = p.primary,
                         trackColor = p.outline,
-                        modifier = Modifier.fillMaxWidth().height(2.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
                     )
-                } else {
-                    PrecisionHairline()
                 }
             }
-        },
-        bottomBar = {
-            Column(
+
+            // Active Screen Content (extra bottom padding reserved for floating pill bar)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (p.isDark) p.surface else p.surfaceContainer)
-                    .navigationBarsPadding()
+                    .weight(1f)
             ) {
-                PrecisionHairline()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PrecisionBottomNavItem(
-                        label = "Attendance",
-                        icon = Icons.Rounded.EventAvailable,
-                        selected = !showSettings && selectedTabIndex == 0,
-                        onClick = {
-                            onToggleSettings(false)
-                            onSelectTab(0)
-                        },
-                        modifier = Modifier.weight(1f)
+                when {
+                    showSettings -> PrecisionSettingsScreen(
+                        portalState = portalState,
+                        portalVm = portalVm,
+                        isFeedbackRunning = feedbackState.isRunning,
+                        onClearFeedbackPrefs = { feedbackVm.clearSavedPreferences() },
+                        modifier = Modifier.padding(bottom = 84.dp)
                     )
-                    PrecisionBottomNavItem(
-                        label = "Marks",
-                        icon = Icons.Rounded.Grade,
-                        selected = !showSettings && selectedTabIndex == 1,
-                        onClick = {
-                            onToggleSettings(false)
-                            onSelectTab(1)
-                        },
-                        modifier = Modifier.weight(1f)
+                    selectedTabIndex == 0 -> PrecisionAttendanceScreen(
+                        state = portalState,
+                        vm = portalVm,
+                        modifier = Modifier.padding(bottom = 84.dp)
                     )
-                    PrecisionBottomNavItem(
-                        label = "GPA",
-                        icon = Icons.Rounded.Calculate,
-                        selected = !showSettings && selectedTabIndex == 2,
-                        onClick = {
-                            onToggleSettings(false)
-                            onSelectTab(2)
-                        },
-                        modifier = Modifier.weight(1f)
+                    selectedTabIndex == 1 -> PrecisionMarksScreen(
+                        state = portalState,
+                        vm = portalVm,
+                        modifier = Modifier.padding(bottom = 84.dp)
                     )
-                    PrecisionBottomNavItem(
-                        label = "Feedback",
-                        icon = Icons.Rounded.AutoMode,
-                        selected = !showSettings && selectedTabIndex == 3,
-                        showLiveDot = feedbackState.isRunning,
-                        onClick = {
-                            onToggleSettings(false)
-                            onSelectTab(3)
-                        },
-                        modifier = Modifier.weight(1f)
+                    selectedTabIndex == 2 -> PrecisionGpaScreen(
+                        state = portalState,
+                        vm = portalVm,
+                        modifier = Modifier.padding(bottom = 84.dp)
+                    )
+                    else -> PrecisionFeedbackScreen(
+                        vm = feedbackVm,
+                        subTab = feedbackSubTab,
+                        onSubTabChange = onFeedbackSubTabChange,
+                        modifier = Modifier.padding(bottom = 84.dp)
                     )
                 }
             }
         }
-    ) { innerPadding ->
+
+        // Sleek Floating Pill Bottom Bar
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(p.surface)
-                .padding(innerPadding)
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            when {
-                showSettings -> PrecisionSettingsScreen(
-                    portalState = portalState,
-                    portalVm = portalVm,
-                    isFeedbackRunning = feedbackState.isRunning,
-                    onClearFeedbackPrefs = { feedbackVm.clearSavedPreferences() }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = if (p.isDark) 16.dp else 10.dp,
+                        shape = PrecisionRadii.Control,
+                        clip = false
+                    )
+                    .glassSurface(
+                        colors = p,
+                        shape = PrecisionRadii.Control,
+                        backgroundColor = p.floatingBarBg,
+                        borderColor = p.outlineStrong
+                    )
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                GlassBottomNavPill(
+                    label = "Attendance",
+                    icon = Icons.Rounded.EventAvailable,
+                    selected = !showSettings && selectedTabIndex == 0,
+                    onClick = {
+                        onToggleSettings(false)
+                        onSelectTab(0)
+                    },
+                    modifier = Modifier.weight(1f)
                 )
-                selectedTabIndex == 0 -> PrecisionAttendanceScreen(portalState, portalVm)
-                selectedTabIndex == 1 -> PrecisionMarksScreen(portalState, portalVm)
-                selectedTabIndex == 2 -> PrecisionGpaScreen(portalState, portalVm)
-                else -> PrecisionFeedbackScreen(
-                    vm = feedbackVm,
-                    subTab = feedbackSubTab,
-                    onSubTabChange = onFeedbackSubTabChange
+                GlassBottomNavPill(
+                    label = "Marks",
+                    icon = Icons.Rounded.Grade,
+                    selected = !showSettings && selectedTabIndex == 1,
+                    onClick = {
+                        onToggleSettings(false)
+                        onSelectTab(1)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                GlassBottomNavPill(
+                    label = "GPA",
+                    icon = Icons.Rounded.Calculate,
+                    selected = !showSettings && selectedTabIndex == 2,
+                    onClick = {
+                        onToggleSettings(false)
+                        onSelectTab(2)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                GlassBottomNavPill(
+                    label = "Feedback",
+                    icon = Icons.Rounded.AutoMode,
+                    selected = !showSettings && selectedTabIndex == 3,
+                    showLiveDot = feedbackState.isRunning,
+                    onClick = {
+                        onToggleSettings(false)
+                        onSelectTab(3)
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -432,7 +484,7 @@ fun PrecisionAppShell(
 }
 
 @Composable
-private fun PrecisionBottomNavItem(
+private fun GlassBottomNavPill(
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -441,38 +493,43 @@ private fun PrecisionBottomNavItem(
     showLiveDot: Boolean = false
 ) {
     val p = PrecisionTheme.colors
+    val pillBg = if (selected) p.primaryTint else androidx.compose.ui.graphics.Color.Transparent
+    val contentColor = if (selected) p.primary else p.onSurfaceMuted
+
     Column(
         modifier = modifier
-            .height(56.dp)
-            .clickable(onClick = onClick),
+            .height(48.dp)
+            .clip(PrecisionRadii.Control)
+            .background(pillBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (selected) p.onSurface else p.onSurfaceMuted,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.height(4.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (selected || showLiveDot) {
+        Box {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp)
+            )
+            if (showLiveDot) {
                 Box(
                     modifier = Modifier
-                        .size(4.dp)
+                        .align(Alignment.TopEnd)
+                        .size(6.dp)
                         .clip(CircleShape)
                         .background(p.primary)
                 )
             }
-            Text(
-                text = label,
-                style = PrecisionType.LabelXs,
-                color = if (selected) p.onSurface else p.onSurfaceMuted,
-                maxLines = 1
-            )
         }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = PrecisionType.LabelXs,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

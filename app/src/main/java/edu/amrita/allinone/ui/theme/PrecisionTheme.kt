@@ -23,8 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -35,9 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Precision (Non-Material 3) design tokens derived from Stitch's Nothing OS / Swiss-tech UI kit.
- * Dynamically adapts its primary accent to any of the app's 6 AppThemeStyle palettes,
- * supports Dark / Light / System modes, and respects AMOLED pure-black mode.
+ * Glass UI (Non-Material 3) design tokens — Tactile Soft-Glass (iOS 18 / Arc restraint).
+ * Curated neutral frosted surfaces subtly tinted by the user's chosen AppThemeStyle,
+ * supporting Dark / Light / System modes and AMOLED pure-black mode.
  */
 @Immutable
 data class PrecisionColors(
@@ -59,94 +60,95 @@ data class PrecisionColors(
     val onSecondary: Color,
     val safe: Color,
     val warning: Color,
-    val error: Color
+    val error: Color,
+    val glassHighlight: Color,
+    val floatingBarBg: Color
 )
 
 object PrecisionRadii {
-    val Track = RoundedCornerShape(2.dp)
-    val Control = RoundedCornerShape(4.dp)
-    val Card = RoundedCornerShape(8.dp)
-    val Panel = RoundedCornerShape(10.dp)
+    val Track = RoundedCornerShape(999.dp)
+    val Control = RoundedCornerShape(999.dp)
+    val Card = RoundedCornerShape(20.dp)
+    val Panel = RoundedCornerShape(24.dp)
 }
 
 object PrecisionType {
     val DotHero = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-0.6).sp,
+        fontSize = 32.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.5).sp,
         fontFeatureSettings = "tnum"
     )
     val DotLg = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.4).sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp,
         fontFeatureSettings = "tnum"
     )
     val DotTitle = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.9.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp
     )
     val HeadlineMd = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
-        letterSpacing = (-0.2).sp
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = (-0.15).sp
     )
     val BodyMd = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     )
     val BodySm = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     )
     val MonoLg = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp,
         fontFeatureSettings = "tnum"
     )
     val MonoMd = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         fontFeatureSettings = "tnum"
     )
     val MonoSm = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum"
+    )
+    val MonoXs = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontFeatureSettings = "tnum"
     )
-    val MonoXs = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.3.sp,
-        fontFeatureSettings = "tnum"
-    )
     val LabelXs = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
-        lineHeight = 12.sp,
-        letterSpacing = 0.6.sp
+        lineHeight = 14.sp
     )
 }
 
@@ -157,58 +159,62 @@ fun buildPrecisionColors(
     dynamicPrimary: Color
 ): PrecisionColors {
     val accent = when (style) {
-        AppThemeStyle.MIKU_TEAL -> if (dark) Color(0xFF39C5C8) else Color(0xFF007D82)
-        AppThemeStyle.AMRITA_CRIMSON -> Color(0xFFD71921)
+        AppThemeStyle.MIKU_TEAL -> if (dark) Color(0xFF45D0D3) else Color(0xFF007D82)
+        AppThemeStyle.AMRITA_CRIMSON -> if (dark) Color(0xFFE53E6B) else Color(0xFFBF0C4F)
         AppThemeStyle.DYNAMIC_YOU -> dynamicPrimary
-        AppThemeStyle.CYBER_VIOLET -> if (dark) Color(0xFF8B5CF6) else Color(0xFF6D28D9)
-        AppThemeStyle.EMERALD_MINT -> if (dark) Color(0xFF10B981) else Color(0xFF047857)
-        AppThemeStyle.OCEAN_COBALT -> if (dark) Color(0xFF3B82F6) else Color(0xFF1D4ED8)
+        AppThemeStyle.CYBER_VIOLET -> if (dark) Color(0xFFA78BFA) else Color(0xFF6D28D9)
+        AppThemeStyle.EMERALD_MINT -> if (dark) Color(0xFF34D399) else Color(0xFF047857)
+        AppThemeStyle.OCEAN_COBALT -> if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
     }
-    val onAccent = if (accent.luminance() > 0.45f) Color(0xFF050505) else Color.White
+    val onAccent = if (accent.luminance() > 0.45f) Color(0xFF090B10) else Color.White
 
     return if (dark) {
         PrecisionColors(
             isDark = true,
-            surface = if (amoledBlack) Color.Black else Color(0xFF050505),
-            onSurface = Color(0xFFFAFAFA),
-            surfaceContainer = if (amoledBlack) Color(0xFF0B0B0D) else Color(0xFF111113),
-            surfaceRecessed = if (amoledBlack) Color(0xFF050507) else Color(0xFF0A0A0C),
-            surfaceElevated = Color(0xFF1A1A1E),
-            onSurfaceMuted = Color(0xFFA1A1AA),
-            onSurfaceTertiary = Color(0xFF71717A),
-            outline = Color(0xFF262629),
-            outlineStrong = Color(0xFF3F3F46),
-            dotColor = Color(0xFF262629),
+            surface = if (amoledBlack) Color.Black else Color(0xFF0B0E14),
+            onSurface = Color(0xFFF3F5F9),
+            surfaceContainer = if (amoledBlack) Color(0xFF10131A) else Color(0xFF141923),
+            surfaceRecessed = if (amoledBlack) Color(0xFF090B0F) else Color(0xFF0E121A),
+            surfaceElevated = Color(0xFF1C2331),
+            onSurfaceMuted = Color(0xFF9BA3B4),
+            onSurfaceTertiary = Color(0xFF6B7280),
+            outline = Color.White.copy(alpha = 0.09f),
+            outlineStrong = Color.White.copy(alpha = 0.16f),
+            dotColor = accent.copy(alpha = 0.08f),
             primary = accent,
             onPrimary = onAccent,
-            primaryTint = accent.copy(alpha = 0.14f),
-            secondary = Color(0xFFFFFFFF),
-            onSecondary = Color(0xFF050505),
-            safe = Color(0xFF22C55E),
-            warning = Color(0xFFF59E0B),
-            error = Color(0xFFD71921)
+            primaryTint = accent.copy(alpha = 0.15f),
+            secondary = Color(0xFFF3F5F9),
+            onSecondary = Color(0xFF0B0E14),
+            safe = Color(0xFF34D399),
+            warning = Color(0xFFFBBF24),
+            error = Color(0xFFF87171),
+            glassHighlight = Color.White.copy(alpha = 0.11f),
+            floatingBarBg = if (amoledBlack) Color(0xEE121620) else Color(0xEE171D29)
         )
     } else {
         PrecisionColors(
             isDark = false,
-            surface = Color(0xFFF4F4F2),
-            onSurface = Color(0xFF0A0A0C),
-            surfaceContainer = Color(0xFFFFFFFF),
-            surfaceRecessed = Color(0xFFEAEAE6),
-            surfaceElevated = Color(0xFFE4E4E0),
-            onSurfaceMuted = Color(0xFF52525B),
-            onSurfaceTertiary = Color(0xFF71717A),
-            outline = Color(0xFFD4D4D0),
-            outlineStrong = Color(0xFFA1A1AA),
-            dotColor = Color(0xFFD4D4D0),
+            surface = Color(0xFFF2F5FA),
+            onSurface = Color(0xFF0F172A),
+            surfaceContainer = Color(0xF5FFFFFF),
+            surfaceRecessed = Color(0xFFE7ECF4),
+            surfaceElevated = Color(0xFFFFFFFF),
+            onSurfaceMuted = Color(0xFF475569),
+            onSurfaceTertiary = Color(0xFF64748B),
+            outline = Color(0xFF0F172A).copy(alpha = 0.08f),
+            outlineStrong = Color(0xFF0F172A).copy(alpha = 0.15f),
+            dotColor = accent.copy(alpha = 0.06f),
             primary = accent,
             onPrimary = onAccent,
             primaryTint = accent.copy(alpha = 0.12f),
-            secondary = Color(0xFF0A0A0C),
-            onSecondary = Color(0xFFFFFFFF),
-            safe = Color(0xFF166534),
+            secondary = Color(0xFF0F172A),
+            onSecondary = Color.White,
+            safe = Color(0xFF15803D),
             warning = Color(0xFFB45309),
-            error = Color(0xFFD71921)
+            error = Color(0xFFDC2626),
+            glassHighlight = Color.White.copy(alpha = 0.85f),
+            floatingBarBg = Color(0xF5FFFFFF)
         )
     }
 }
@@ -218,7 +224,7 @@ val LocalPrecisionColors = staticCompositionLocalOf {
         style = AppThemeStyle.MIKU_TEAL,
         dark = true,
         amoledBlack = false,
-        dynamicPrimary = Color(0xFF39C5C8)
+        dynamicPrimary = Color(0xFF45D0D3)
     )
 }
 
@@ -228,49 +234,62 @@ object PrecisionTheme {
 }
 
 /**
- * Draws the subtle 8dp Nothing OS dot-matrix background grid inside telemetry hero cards.
+ * Tactile soft-glass surface: translucent frosted fill + subtle top-edge specular light catch + hairline border.
  */
-fun Modifier.dotMatrixBackground(dotColor: Color, stepDp: Dp = 8.dp): Modifier = drawBehind {
-    val stepPx = stepDp.toPx()
-    val radiusPx = 0.85.dp.toPx()
-    if (stepPx <= 0f) return@drawBehind
-    var y = stepPx * 0.5f
-    while (y < size.height) {
-        var x = stepPx * 0.5f
-        while (x < size.width) {
-            drawCircle(color = dotColor, radius = radiusPx, center = Offset(x, y))
-            x += stepPx
-        }
-        y += stepPx
+fun Modifier.glassSurface(
+    colors: PrecisionColors,
+    shape: Shape = PrecisionRadii.Card,
+    backgroundColor: Color = colors.surfaceContainer,
+    borderColor: Color = colors.outline
+): Modifier = this
+    .clip(shape)
+    .background(backgroundColor)
+    .drawBehind {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    colors.glassHighlight,
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = size.height * 0.28f
+            )
+        )
     }
-}
+    .border(1.dp, borderColor, shape)
 
 /**
- * Crisp 1dp dotted horizontal divider matching Stitch's `divide-dotted divide-outline-strong`.
+ * Subtle ambient top-sheen inside hero cards (replaces the old Nothing OS dot-matrix grid).
  */
-@Composable
-fun PrecisionDottedDivider(
-    modifier: Modifier = Modifier,
-    color: Color = PrecisionTheme.colors.outlineStrong
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .drawBehind {
-                drawLine(
-                    color = color,
-                    start = Offset(0f, size.height / 2f),
-                    end = Offset(size.width, size.height / 2f),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 5f), 0f)
-                )
-            }
+fun Modifier.dotMatrixBackground(dotColor: Color, stepDp: Dp = 8.dp): Modifier = drawBehind {
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(dotColor, Color.Transparent),
+            startY = 0f,
+            endY = size.height * 0.65f
+        )
     )
 }
 
 /**
- * Crisp 1dp solid hairline divider.
+ * Soft hairline divider between list rows (replaces the old dotted divider).
+ */
+@Composable
+fun PrecisionDottedDivider(
+    modifier: Modifier = Modifier,
+    color: Color = PrecisionTheme.colors.outline
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(0.75.dp)
+            .background(color)
+    )
+}
+
+/**
+ * Subtle full-bleed hairline divider.
  */
 @Composable
 fun PrecisionHairline(
@@ -280,21 +299,21 @@ fun PrecisionHairline(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(1.dp)
+            .height(0.75.dp)
             .background(color)
     )
 }
 
 /**
- * Compact bordered status badge (e.g., `BUNK 3`, `ATTEND 2`, `SAFE +13`, `75-89%`).
+ * Soft pill status badge (e.g., `Bunk 3`, `Attend 2`, `Safe`).
  */
 @Composable
 fun PrecisionTag(
     text: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = PrecisionTheme.colors.surface,
+    containerColor: Color = PrecisionTheme.colors.surfaceRecessed,
     contentColor: Color = PrecisionTheme.colors.onSurface,
-    borderColor: Color? = PrecisionTheme.colors.outlineStrong,
+    borderColor: Color? = PrecisionTheme.colors.outline,
     dotColor: Color? = null
 ) {
     val shape = PrecisionRadii.Control
@@ -306,7 +325,7 @@ fun PrecisionTag(
                 if (borderColor != null) Modifier.border(BorderStroke(1.dp, borderColor), shape)
                 else Modifier
             )
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -329,7 +348,7 @@ fun PrecisionTag(
 }
 
 /**
- * Flat square bordered icon button for the Precision top bar (32dp x 32dp).
+ * Circular soft-glass icon button for the top bar (38dp x 38dp).
  */
 @Composable
 fun PrecisionIconButton(
@@ -341,15 +360,14 @@ fun PrecisionIconButton(
     content: @Composable () -> Unit
 ) {
     val p = PrecisionTheme.colors
-    val shape = PrecisionRadii.Control
-    val bg = if (active) p.secondary else p.surface
-    val border = if (active) p.secondary else p.outline
+    val bg = if (active) p.primaryTint else p.surfaceContainer
+    val border = if (active) p.primary.copy(alpha = 0.5f) else p.outline
     Box(
         modifier = modifier
-            .size(32.dp)
-            .clip(shape)
+            .size(38.dp)
+            .clip(CircleShape)
             .background(bg)
-            .border(1.dp, border, shape)
+            .border(1.dp, border, CircleShape)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -358,7 +376,7 @@ fun PrecisionIconButton(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(5.dp)
+                    .padding(7.dp)
                     .size(6.dp)
                     .clip(CircleShape)
                     .background(p.primary)
@@ -368,7 +386,7 @@ fun PrecisionIconButton(
 }
 
 /**
- * Custom Precision toggle switch matching Stitch's flat rectangular switch.
+ * Smooth iOS-inspired pill toggle switch (46dp x 26dp).
  */
 @Composable
 fun PrecisionSwitch(
@@ -377,23 +395,25 @@ fun PrecisionSwitch(
     modifier: Modifier = Modifier
 ) {
     val p = PrecisionTheme.colors
-    val shape = PrecisionRadii.Control
+    val trackColor = if (checked) p.primary else p.surfaceRecessed
+    val trackBorder = if (checked) p.primary else p.outlineStrong
+    val thumbColor = if (checked) p.onPrimary else p.onSurfaceMuted
     Box(
         modifier = modifier
-            .width(40.dp)
-            .height(22.dp)
-            .clip(shape)
-            .background(p.surface)
-            .border(1.dp, if (checked) p.primary else p.outlineStrong, shape)
+            .width(46.dp)
+            .height(26.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(1.dp, trackBorder, CircleShape)
             .clickable { onCheckedChange(!checked) }
             .padding(3.dp),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
     ) {
         Box(
             modifier = Modifier
-                .size(14.dp)
-                .clip(PrecisionRadii.Track)
-                .background(if (checked) p.primary else p.outlineStrong)
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(thumbColor)
         )
     }
 }

@@ -54,6 +54,7 @@ import edu.amrita.allinone.ui.theme.PrecisionTag
 import edu.amrita.allinone.ui.theme.PrecisionTheme
 import edu.amrita.allinone.ui.theme.PrecisionType
 import edu.amrita.allinone.ui.theme.dotMatrixBackground
+import edu.amrita.allinone.ui.theme.glassSurface
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,10 +69,10 @@ fun PrecisionMarksScreen(
 
     if (groups.isEmpty() && state.marksTerms.isEmpty() && !state.isSyncing) {
         PrecisionEmptyPortalState(
-            title = "NO MARKS TELEMETRY",
+            title = "No marks synced yet",
             subtitle = state.errorMessage ?: "Sign in to MyAmrita once to fetch and aggregate your course marks across all semesters.",
-            primaryLabel = "FETCH MARKS",
-            secondaryLabel = "SIGN IN VIA SSO",
+            primaryLabel = "Sync Marks",
+            secondaryLabel = "Sign in via SSO",
             onPrimary = { vm.refreshMarks() },
             onSecondary = { vm.openInteractiveLogin(SyncTarget.MARKS) },
             modifier = modifier
@@ -130,31 +131,29 @@ fun PrecisionMarksScreen(
                 }
             }
 
-            // Dot-Matrix 3-Column Summary Strip
+            // Soft-Glass 3-Column Summary Card
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .clip(PrecisionRadii.Card)
-                        .background(p.surfaceContainer)
+                        .glassSurface(p, PrecisionRadii.Card)
                         .dotMatrixBackground(p.dotColor)
-                        .border(1.dp, p.outline, PrecisionRadii.Card)
-                        .padding(12.dp),
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("WEIGHTED", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                        Text("Weighted Avg", style = PrecisionType.BodySm, color = p.onSurfaceMuted)
                         Text(
                             text = String.format(Locale.US, "%.1f%%", overallPct),
                             style = PrecisionType.DotLg,
                             color = p.onSurface
                         )
                     }
-                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(p.outlineStrong))
+                    Box(modifier = Modifier.width(0.75.dp).fillMaxHeight().background(p.outline))
                     Column(
                         modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)

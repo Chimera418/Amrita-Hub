@@ -53,6 +53,7 @@ import edu.amrita.allinone.ui.theme.PrecisionRadii
 import edu.amrita.allinone.ui.theme.PrecisionTheme
 import edu.amrita.allinone.ui.theme.PrecisionType
 import edu.amrita.allinone.ui.theme.dotMatrixBackground
+import edu.amrita.allinone.ui.theme.glassSurface
 import java.util.Locale
 
 @Composable
@@ -299,29 +300,27 @@ fun PrecisionGpaScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Dot-Matrix 2-Column Split Readout Card
+        // Soft-Glass 2-Column Split Readout Card
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
-                    .clip(PrecisionRadii.Card)
-                    .background(p.surfaceContainer)
+                    .glassSurface(p, PrecisionRadii.Card)
                     .dotMatrixBackground(p.dotColor)
-                    .border(1.dp, p.outline, PrecisionRadii.Card)
             ) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(14.dp),
+                        .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(p.primary))
-                        Text("LIVE SGPA", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                        Text("SGPA", style = PrecisionType.BodySm, color = p.onSurfaceMuted)
                     }
                     Text(
                         text = String.format(Locale.US, "%.2f", summary.sgpa),
@@ -329,29 +328,29 @@ fun PrecisionGpaScreen(
                         color = p.onSurface
                     )
                     Text(
-                        text = "${formatCredits(summary.semesterCredits)} Credits",
+                        text = "${formatCredits(summary.semesterCredits)} credits",
                         style = PrecisionType.MonoXs,
                         color = p.onSurfaceMuted
                     )
                 }
 
-                Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(p.outlineStrong))
+                Box(modifier = Modifier.width(0.75.dp).fillMaxHeight().background(p.outline))
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { showPrevCgpaDialog = true }
-                        .padding(14.dp),
+                        .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("PROJ. CGPA", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                    Text("Projected CGPA", style = PrecisionType.BodySm, color = p.onSurfaceMuted)
                     Text(
                         text = String.format(Locale.US, "%.2f", summary.cgpa),
                         style = PrecisionType.DotHero,
                         color = p.onSurface
                     )
                     Text(
-                        text = "${formatCredits(summary.cumulativeCredits)} Total Cr",
+                        text = "${formatCredits(summary.cumulativeCredits)} total cr",
                         style = PrecisionType.MonoXs,
                         color = p.onSurfaceMuted
                     )
@@ -367,21 +366,21 @@ fun PrecisionGpaScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = String.format(Locale.US, "COURSE GRADE MATRIX (%02d)", entries.size),
-                    style = PrecisionType.MonoXs,
-                    color = p.onSurfaceMuted
+                    text = "Courses (${entries.size})",
+                    style = PrecisionType.HeadlineMd,
+                    color = p.onSurface
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(
                         modifier = Modifier
                             .clip(PrecisionRadii.Control)
-                            .background(p.surfaceContainer)
-                            .border(1.dp, if (summary.usesPreviousInputs) p.primary else p.outline, PrecisionRadii.Control)
+                            .background(if (summary.usesPreviousInputs) p.primaryTint else p.surfaceContainer)
+                            .border(1.dp, if (summary.usesPreviousInputs) p.primary.copy(alpha = 0.5f) else p.outline, PrecisionRadii.Control)
                             .clickable { showPrevCgpaDialog = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = if (summary.usesPreviousInputs) "PREV ✓" else "PREV CGPA",
+                            text = if (summary.usesPreviousInputs) "Prev ✓" else "Prev CGPA",
                             style = PrecisionType.MonoXs,
                             color = if (summary.usesPreviousInputs) p.primary else p.onSurfaceMuted
                         )
@@ -392,9 +391,9 @@ fun PrecisionGpaScreen(
                             .background(p.surfaceContainer)
                             .border(1.dp, p.outline, PrecisionRadii.Control)
                             .clickable { showTargetCgpaDialog = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Text("TARGET", style = PrecisionType.MonoXs, color = p.primary)
+                        Text("Target", style = PrecisionType.MonoXs, color = p.primary)
                     }
                     Box(
                         modifier = Modifier
@@ -402,9 +401,9 @@ fun PrecisionGpaScreen(
                             .background(p.surfaceContainer)
                             .border(1.dp, p.outline, PrecisionRadii.Control)
                             .clickable { showScaleDialog = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Text("SCALE", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                        Text("Scale", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
                     }
                     if (termGrades.isNotEmpty()) {
                         Box(
@@ -413,9 +412,9 @@ fun PrecisionGpaScreen(
                                 .background(p.surfaceContainer)
                                 .border(1.dp, p.outline, PrecisionRadii.Control)
                                 .clickable { vm.clearGpaGradesForTerm(activeTermId) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
-                            Text("RESET", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                            Text("Reset", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
                         }
                     }
                 }
@@ -465,19 +464,17 @@ fun PrecisionGpaScreen(
             }
         }
 
-        // Full-Width Hairline "+ ADD COURSE" Row
+        // Soft-Glass "+ Add Course" Pill Button
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(PrecisionRadii.Control)
-                    .background(p.surfaceContainer)
-                    .border(BorderStroke(1.dp, p.outlineStrong), PrecisionRadii.Control)
+                    .glassSurface(p, PrecisionRadii.Control)
                     .clickable { showAddCourseDialog = true }
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = 13.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("+ ADD COURSE", style = PrecisionType.MonoXs, color = p.onSurface)
+                Text("+ Add Course", style = PrecisionType.BodyMd, color = p.onSurface)
             }
         }
 
@@ -512,9 +509,9 @@ private fun PrecisionAumsSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "AUMS BENGALURU · RECORDS",
-                style = PrecisionType.MonoXs,
-                color = p.onSurfaceMuted
+                text = "AUMS Bengaluru",
+                style = PrecisionType.HeadlineMd,
+                color = p.onSurface
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!snapshot.isEmpty) {
@@ -524,21 +521,21 @@ private fun PrecisionAumsSection(
                             .background(p.surfaceContainer)
                             .border(1.dp, p.outline, PrecisionRadii.Control)
                             .clickable { vm.applyAumsCreditsToGpa() }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Text("APPLY CREDITS", style = PrecisionType.MonoXs, color = p.onSurface)
+                        Text("Apply Credits", style = PrecisionType.MonoXs, color = p.onSurface)
                     }
                 }
                 Box(
                     modifier = Modifier
                         .clip(PrecisionRadii.Control)
-                        .background(p.surfaceContainer)
-                        .border(1.dp, p.primary, PrecisionRadii.Control)
+                        .background(p.primaryTint)
+                        .border(1.dp, p.primary.copy(alpha = 0.5f), PrecisionRadii.Control)
                         .clickable(enabled = !state.isSyncing) { vm.syncAumsBengaluru() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = if (snapshot.isEmpty) "SYNC AUMS" else "RESYNC",
+                        text = if (snapshot.isEmpty) "Sync AUMS" else "Resync",
                         style = PrecisionType.MonoXs,
                         color = p.primary
                     )

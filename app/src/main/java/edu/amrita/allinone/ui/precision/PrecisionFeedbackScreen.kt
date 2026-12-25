@@ -107,25 +107,25 @@ fun PrecisionFeedbackScreen(
             .fillMaxSize()
             .background(p.surface)
     ) {
-        // Top 3-Way Segmented Control: SINGLE | QUEUE (N) | LOGS
+        // Top 3-Way Segmented Glass Pill: Single | Queue (N) | Logs
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .clip(PrecisionRadii.Control)
-                .background(p.surfaceRecessed)
+                .background(p.surfaceContainer)
                 .border(1.dp, p.outline, PrecisionRadii.Control)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             PrecisionFilterTab(
-                label = "SINGLE",
+                label = "Single",
                 selected = subTab == 0,
                 onClick = { onSubTabChange(0) },
                 modifier = Modifier.weight(1f)
             )
             PrecisionFilterTab(
-                label = if (queuedCount > 0) "QUEUE ($queuedCount)" else "QUEUE",
+                label = if (queuedCount > 0) "Queue ($queuedCount)" else "Queue",
                 selected = subTab == 1,
                 onClick = { onSubTabChange(1) },
                 modifier = Modifier.weight(1f)
@@ -134,9 +134,9 @@ fun PrecisionFeedbackScreen(
                 modifier = Modifier
                     .weight(1f)
                     .clip(PrecisionRadii.Track)
-                    .background(if (subTab == 2) p.secondary else androidx.compose.ui.graphics.Color.Transparent)
+                    .background(if (subTab == 2) p.primaryTint else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable { onSubTabChange(2) }
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -152,9 +152,9 @@ fun PrecisionFeedbackScreen(
                         )
                     }
                     Text(
-                        text = "LOGS",
+                        text = "Logs",
                         style = PrecisionType.MonoXs,
-                        color = if (subTab == 2) p.onSecondary else p.onSurfaceMuted
+                        color = if (subTab == 2) p.primary else p.onSurfaceMuted
                     )
                 }
             }

@@ -49,6 +49,7 @@ import edu.amrita.allinone.ui.theme.PrecisionType
 import edu.amrita.allinone.ui.theme.ThemeMode
 import edu.amrita.allinone.ui.theme.UiStyle
 import edu.amrita.allinone.ui.theme.dotMatrixBackground
+import edu.amrita.allinone.ui.theme.glassSurface
 import edu.amrita.feedbackautomater.BuildConfig
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -209,52 +210,50 @@ fun PrecisionSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = (studentName.ifBlank { if (hasStudentInfo) studentRoll else "NOT SIGNED IN" }).uppercase(Locale.ROOT),
+                        text = studentName.ifBlank { if (hasStudentInfo) studentRoll else "Not Signed In" },
                         style = PrecisionType.DotLg,
                         color = p.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (studentRoll.isNotBlank()) {
-                        Text(text = studentRoll, style = PrecisionType.MonoSm, color = p.onSurface)
+                        Text(text = studentRoll, style = PrecisionType.MonoSm, color = p.onSurfaceMuted)
                     }
-                    Text(text = syncLabel, style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                    Text(text = syncLabel, style = PrecisionType.BodySm, color = p.onSurfaceMuted)
                 }
 
                 Box(
                     modifier = Modifier
                         .clip(PrecisionRadii.Control)
-                        .background(p.surfaceContainer)
-                        .border(1.dp, p.outlineStrong, PrecisionRadii.Control)
+                        .background(p.primaryTint)
+                        .border(1.dp, p.primary.copy(alpha = 0.5f), PrecisionRadii.Control)
                         .clickable(enabled = !portalState.isSyncing) {
                             if (hasStudentInfo) portalVm.refreshBoth()
                             else portalVm.openInteractiveLogin(SyncTarget.BOTH)
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
                 ) {
                     Text(
-                        text = if (portalState.isSyncing) "SYNCING..." else if (hasStudentInfo) "SYNC NOW" else "SIGN IN",
-                        style = PrecisionType.MonoXs,
-                        color = p.onSurface
+                        text = if (portalState.isSyncing) "Syncing…" else if (hasStudentInfo) "Sync Now" else "Sign In",
+                        style = PrecisionType.MonoSm,
+                        color = p.primary
                     )
                 }
             }
         }
 
-        // APPEARANCE SECTION
+        // Appearance Section
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("APPEARANCE", style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                Text("Appearance", style = PrecisionType.HeadlineMd, color = p.onSurface)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(PrecisionRadii.Card)
-                        .background(p.surfaceContainer)
-                        .border(1.dp, p.outline, PrecisionRadii.Card)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .glassSurface(p, PrecisionRadii.Card)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // UI Style Switcher (Material 3 vs Precision UI)
+                    // UI Style Switcher (Material 3 vs Glass UI)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -262,12 +261,12 @@ fun PrecisionSettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text("Interface Style", style = PrecisionType.BodyMd, color = p.onSurface)
-                            Text("Switch between M3 & Precision UI", style = PrecisionType.BodySm, color = p.onSurfaceMuted)
+                            Text("Switch between Material 3 & Glass UI", style = PrecisionType.BodySm, color = p.onSurfaceMuted)
                         }
                         Row(
                             modifier = Modifier
                                 .clip(PrecisionRadii.Control)
-                                .background(p.surface)
+                                .background(p.surfaceRecessed)
                                 .border(1.dp, p.outline, PrecisionRadii.Control)
                                 .padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -277,14 +276,14 @@ fun PrecisionSettingsScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(PrecisionRadii.Track)
-                                        .background(if (selected) p.secondary else androidx.compose.ui.graphics.Color.Transparent)
+                                        .background(if (selected) p.primaryTint else androidx.compose.ui.graphics.Color.Transparent)
                                         .clickable { portalVm.setUiStyle(style) }
-                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        text = if (style == UiStyle.MATERIAL_3) "M3" else "PRECISION",
+                                        text = if (style == UiStyle.MATERIAL_3) "M3" else "Glass",
                                         style = PrecisionType.MonoXs,
-                                        color = if (selected) p.onSecondary else p.onSurfaceMuted
+                                        color = if (selected) p.primary else p.onSurfaceMuted
                                     )
                                 }
                             }
@@ -301,7 +300,7 @@ fun PrecisionSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Accent Color", style = PrecisionType.BodyMd, color = p.onSurface)
-                            Text(portalState.themeStyle.label.uppercase(Locale.ROOT), style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
+                            Text(portalState.themeStyle.label, style = PrecisionType.MonoXs, color = p.onSurfaceMuted)
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),

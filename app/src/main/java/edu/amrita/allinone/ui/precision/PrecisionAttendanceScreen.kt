@@ -51,6 +51,7 @@ import edu.amrita.allinone.ui.theme.PrecisionTag
 import edu.amrita.allinone.ui.theme.PrecisionTheme
 import edu.amrita.allinone.ui.theme.PrecisionType
 import edu.amrita.allinone.ui.theme.dotMatrixBackground
+import edu.amrita.allinone.ui.theme.glassSurface
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,10 +86,10 @@ fun PrecisionAttendanceScreen(
 
     if (state.attendanceSubjects.isEmpty() && state.attendanceTerms.isEmpty() && !state.isSyncing) {
         PrecisionEmptyPortalState(
-            title = "NO ATTENDANCE TELEMETRY",
+            title = "No attendance synced yet",
             subtitle = state.errorMessage ?: "Sign in to MyAmrita once to sync all semesters locally on your device.",
-            primaryLabel = "FETCH ATTENDANCE",
-            secondaryLabel = "SIGN IN VIA SSO",
+            primaryLabel = "Sync Attendance",
+            secondaryLabel = "Sign in via SSO",
             onPrimary = { vm.refreshAttendance() },
             onSecondary = { vm.openInteractiveLogin(SyncTarget.ATTENDANCE) },
             modifier = modifier
@@ -125,16 +126,14 @@ fun PrecisionAttendanceScreen(
                 }
             }
 
-            // Dot-Matrix Hero Telemetry Widget
+            // Soft-Glass Hero Attendance Card
             item {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(PrecisionRadii.Card)
-                        .background(p.surfaceContainer)
+                        .glassSurface(p, PrecisionRadii.Card)
                         .dotMatrixBackground(p.dotColor)
-                        .border(1.dp, p.outline, PrecisionRadii.Card)
-                        .padding(12.dp),
+                        .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -144,8 +143,8 @@ fun PrecisionAttendanceScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "OVERALL ATTENDANCE",
-                                style = PrecisionType.MonoXs,
+                                text = "Overall Attendance",
+                                style = PrecisionType.BodySm,
                                 color = p.onSurfaceMuted
                             )
                             Row(
